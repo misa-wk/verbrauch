@@ -1,5 +1,5 @@
 :root {
-  --grund: #1f6f5c; --grund-hell: #e3f1ec; --text: #1d2327; --grau: #6b7378; --linie: #d9dee1; --flaeche: #f4f6f7; --weiss: #fff;
+  --grund: #1f6f5c; --grund-hell: #e3f1ec; --text: #1d2327; --grau: #6b7378; --linie: #d9dee1; --flaeche: #dde1e4; --weiss: #fff;
   --rot: #c0392b; --gruen: #27ae60;
   font-family: "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif; font-size: 15px; color: var(--text);
 }
