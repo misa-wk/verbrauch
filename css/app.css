@@ -61,6 +61,10 @@ input.fehler { border-color: var(--rot) !important; background: #fdecea !importa
 .zwei { display: grid; grid-template-columns: 1fr 1fr; gap: .8em; }
 .gruppe { border: 1px solid var(--linie); border-radius: 9px; background: #fff; margin: 1em 0; padding: .6em 1em 1em; }
 .gruppe legend { font-weight: 600; padding: 0 .4em; }
+/* Überschrift in den weißen Kasten statt auf die Kante (auf dem grauen Seitenhintergrund wirkte sie verrutscht) */
+.gruppe:not(.farbig) { padding-top: .9em; }
+.gruppe:not(.farbig) > legend { float: left; width: 100%; padding: 0; margin-bottom: .5em; font-size: 1.05rem; color: var(--grund); }
+.gruppe:not(.farbig) > legend + * { clear: both; }
 /* farbige Feldgruppen (PV-Erfassung): Farben wie die Spaltengruppen der PV-Tabelle */
 .gruppe.farbig { background: var(--gh); border: 1px solid color-mix(in srgb, var(--gf) 35%, #fff); border-left: 6px solid var(--gf); }
 .gruppe.farbig legend { background: var(--gf); color: #fff; border-radius: 6px; padding: .15em .7em; }
