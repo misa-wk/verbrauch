@@ -258,6 +258,40 @@
     inp.click();
   }
 
+  /** Sicherungen aus dem OneDrive (Ordner „sicherungen“) auflisten und eine davon wiederherstellen */
+  async function sicherungenZeigen(p) {
+    const box = $('#sicherungsListe');
+    if (!box.hidden) { box.hidden = true; return; }
+    box.hidden = false;
+    box.innerHTML = '<p class="hinweis">Sicherungen werden geladen …</p>';
+    // Dateiname verbrauch-daten_2026-12-16_18-05-03.json → „16.12.2026, 18:05 Uhr“
+    const wann = n => { const m = /_(\d{4})-(\d\d)-(\d\d)_(\d\d)-(\d\d)/.exec(n); return m ? `${m[3]}.${m[2]}.${m[1]}, ${m[4]}:${m[5]} Uhr` : n; };
+    try {
+      const namen = await window.OneDrive.sicherungen();
+      if (!namen.length) { box.innerHTML = '<p class="hinweis">Noch keine Sicherungen vorhanden. Sie entstehen beim ersten Speichern nach jedem Öffnen der App.</p>'; return; }
+      const inhalte = await Promise.all(namen.map(n => window.OneDrive.sicherungLaden(n).catch(() => null)));
+      box.innerHTML = `<p class="hinweis">Jede Sicherung enthält den Stand <b>vor</b> dem ersten Speichern nach dem Öffnen der App. Die 10 neuesten werden aufbewahrt.
+        Beim Wiederherstellen wird der jetzige Stand vorher ebenfalls gesichert – es lässt sich also rückgängig machen.</p>
+        <div class="tabellenrahmen"><table class="tabelle"><thead><tr><th>Gesichert am</th><th>Datenstand vom</th><th class="zahl">Monate erfasst</th><th></th></tr></thead><tbody>
+        ${namen.map((n, i) => { const d = inhalte[i]; return `<tr><td>${wann(n)}</td>
+          <td>${d && d.geaendert ? new Date(d.geaendert).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' }) + ' Uhr' : '–'}</td>
+          <td class="zahl">${d && d.ablesungen ? Object.keys(d.ablesungen).length : '–'}</td>
+          <td>${d ? `<button class="mini" data-zurueck="${i}">wiederherstellen</button>` : '<small>nicht lesbar</small>'}</td></tr>`; }).join('')}
+        </tbody></table></div>`;
+      box.querySelectorAll('[data-zurueck]').forEach(b => {
+        b.onclick = async () => {
+          const i = Number(b.dataset.zurueck), d = inhalte[i];
+          if (!d || d.format !== 1 || !d.ablesungen) return melden('Diese Sicherung ist keine gültige Datendatei.', 'fehler');
+          if (!confirm(`Alle Daten von „${p.name}“ durch die Sicherung vom ${wann(namen[i])} ersetzen?\n\nDer jetzige Stand wird vorher als neue Sicherung abgelegt.`)) return;
+          try { await window.OneDrive.sichern(JSON.stringify(daten, null, 1)); }
+          catch (e) { return melden('Nicht wiederhergestellt – der jetzige Stand konnte nicht gesichert werden: ' + e.message, 'fehler'); }
+          daten = d; normalisieren();
+          if (await speichern(`Sicherung vom ${wann(namen[i])} wiederhergestellt.`)) { location.hash = '#start'; laden(); }
+        };
+      });
+    } catch (e) { box.innerHTML = `<p class="hinweis">Die Sicherungen konnten nicht gelesen werden: ${esc(e.message || '')}</p>`; }
+  }
+
   // ------------------------------------------------------------------ Übersicht
   function ansichtStart() {
     const zs = aktiveZaehler();
@@ -1133,7 +1167,9 @@
           ${p.quelle === 'onedrive' ? '<button class="knopf" id="eAbmelden">Abmelden</button>' : ''}
           <button class="knopf" id="eExport">Daten als Datei sichern</button>
           <button class="knopf" id="eImport">Daten aus Datei ersetzen …</button>
+          ${p.quelle === 'onedrive' ? '<button class="knopf" id="eSicherungen">Sicherung wiederherstellen …</button>' : ''}
         </div>
+        <div id="sicherungsListe" hidden></div>
       </fieldset>
       <fieldset class="gruppe"><legend>Weitere Datenbestände</legend>
         <p class="hinweis">Zum Beispiel „Daten Vater“: eigener Datenbestand mit eigener Microsoft-Anmeldung. Oben im Kopf lässt sich dann umschalten.</p>
@@ -1205,6 +1241,7 @@
       setTimeout(() => URL.revokeObjectURL(a.href), 2000);
     };
     $('#eImport').onclick = () => jsonEinlesen(false);
+    if ($('#eSicherungen')) $('#eSicherungen').onclick = () => sicherungenZeigen(p);
     $('#eNeu').onclick = () => {
       const name = $('#eNeuName').value.trim();
       if (!name) return melden('Bitte einen Namen eingeben.', 'fehler');

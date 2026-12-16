@@ -134,6 +134,9 @@ input.ref { background: #f3f6f5 !important; color: var(--grau) !important; }
 .tabelle th a { text-decoration: none; }
 .tabelle.eingabe input { width: 100%; min-width: 7em; padding: .3em .4em !important; }
 .tabelle.eingabe input.kurz { min-width: 5em; width: 6em; }
+/* Vertrags- und Kundennummern sind oft 10–14-stellig: ganz sichtbar */
+.tabelle.eingabe input[data-f=vertragsnr], .tabelle.eingabe input[data-f=kundennr] { min-width: 10.5em; width: 10.5em; }
+.tabelle.eingabe input[data-f=versorger] { min-width: 9.5em; }
 .tabelle.eingabe input[type=date] { min-width: 9em; }
 .tabelle.eingabe input.zahl { text-align: right; }
 .tabelle.pv td, .tabelle.pv th { padding: .3em .45em; }

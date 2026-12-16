@@ -181,6 +181,19 @@
       if (r.status === 412 || r.status === 409) throw fehler('KonfliktFehler', 'Ein anderes Gerät hat inzwischen gespeichert.');
       stand = (await pruefen(r, 'Speichern fehlgeschlagen').json()).cTag;
     },
+    /** Sicherungen zum Wiederherstellen: Namen, neueste zuerst */
+    sicherungen: () => sicherungenListe(),
+    async sicherungLaden(name) {
+      const e = await eintrag('sicherungen/' + name);
+      if (!e) throw new Error(`Die Sicherung „${name}“ gibt es nicht mehr.`);
+      return JSON.parse(await (await inhalt(e)).text());
+    },
+    /** Jetzigen Stand als Sicherung ablegen (vor dem Wiederherstellen – so lässt es sich rückgängig machen) */
+    async sichern(text) {
+      pruefen(await schreiben(`sicherungen/${SICHERUNG}${zeitstempel()}.json`, text), 'Die Sicherung konnte nicht angelegt werden');
+      geladenerText = null;
+      try { await aufraeumen(); } catch (x) { /* egal */ }
+    },
     async konfliktSichern(name, text) { pruefen(await schreiben('sicherungen/' + name, text), 'Die eigene Fassung konnte nicht gesichert werden'); }
   };
 })(window);
