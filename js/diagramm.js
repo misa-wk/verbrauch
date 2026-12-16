@@ -72,9 +72,10 @@
     const glanz = opt.glanz ? 'gl' + Math.random().toString(36).slice(2, 8) : '';
     if (glanz) teile.push(`<defs>
       <linearGradient id="${glanz}" x1="0" x2="1" y1="0" y2="0">
-        <stop offset="0" stop-color="#fff" stop-opacity=".16"/><stop offset=".06" stop-color="#fff" stop-opacity=".05"/>
-        <stop offset=".2" stop-color="#fff" stop-opacity="0"/><stop offset=".9" stop-color="#000" stop-opacity="0"/>
-        <stop offset="1" stop-color="#000" stop-opacity=".12"/></linearGradient>
+        <stop offset="0" stop-color="#fff" stop-opacity=".14"/><stop offset=".07" stop-color="#fff" stop-opacity=".06"/>
+        <stop offset=".2" stop-color="#fff" stop-opacity=".30"/><stop offset=".3" stop-color="#fff" stop-opacity=".24"/>
+        <stop offset=".46" stop-color="#fff" stop-opacity=".04"/><stop offset=".6" stop-color="#fff" stop-opacity="0"/>
+        <stop offset=".9" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".12"/></linearGradient>
       <linearGradient id="${glanz}o" x1="0" x2="0" y1="0" y2="1">
         <stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>`);
     // Raster + Achsen

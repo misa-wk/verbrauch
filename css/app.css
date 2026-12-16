@@ -1,5 +1,5 @@
 :root {
-  --grund: #1f6f5c; --grund-hell: #e3f1ec; --text: #1d2327; --grau: #6b7378; --linie: #d9dee1; --flaeche: #c9ced2; --weiss: #fff;
+  --grund: #188c6a; --grund-hell: #dcf2e9; --text: #1d2327; --grau: #6b7378; --linie: #d9dee1; --flaeche: #c9ced2; --weiss: #fff;
   --rot: #c0392b; --gruen: #27ae60;
   font-family: "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif; font-size: 15px; color: var(--text);
 }
@@ -13,7 +13,7 @@ h1 select { font-size: 1.1rem; }
 code { background: #eef; padding: 0 .3em; border-radius: 3px; }
 
 /* Kopf und Navigation */
-.kopf { background: var(--grund); color: #fff; display: flex; align-items: center; gap: 1em; padding: .55em 1em; padding-top: max(.55em, env(safe-area-inset-top)); flex-wrap: wrap; }
+.kopf { background: linear-gradient(120deg, #1ea67d 0%, var(--grund) 55%, #137557 100%); color: #fff; display: flex; align-items: center; gap: 1em; padding: .55em 1em; padding-top: max(.55em, env(safe-area-inset-top)); flex-wrap: wrap; }
 .marke { font-weight: 700; font-size: 1.15rem; display: flex; align-items: center; gap: .45em; }
 .marke img { background: #fff; border-radius: 6px; }
 .profilwahl { background: rgba(255, 255, 255, .15); color: #fff; border: 1px solid rgba(255, 255, 255, .4); border-radius: 6px; padding: .3em .5em; font-size: .95rem; }
@@ -151,7 +151,7 @@ input.ref { background: #f3f6f5 !important; color: var(--grau) !important; }
 .tabelle.grp tbody tr.vorjahr td, .tabelle.grp tbody tr.vorjahr th { color: var(--grau); background-color: #f3f4f5; }
 .tabelle.grp td.st { width: 1%; padding-left: .2em; }
 .g-bezug  { --gf: #2f7ed8; --gh: #e6eff9; --gt: rgba(47,126,216,.035); }
-.g-verw   { --gf: #1f6f5c; --gh: #e3f1ec; --gt: rgba(31,111,92,.035); }
+.g-verw   { --gf: #188c6a; --gh: #dcf2e9; --gt: rgba(24,140,106,.035); }
 .g-wp     { --gf: #e67e22; --gh: #fcefe2; --gt: rgba(230,126,34,.04); }
 .g-auto   { --gf: #8e44ad; --gh: #f1e8f5; --gt: rgba(142,68,173,.035); }
 .g-kosten { --gf: #d9534f; --gh: #fbe9e8; --gt: rgba(217,83,79,.035); }
@@ -211,6 +211,8 @@ svg.dia.torte { max-width: 300px; margin: 0 auto; }
 .dia-box.dunkel .dia .summe { fill: #ececec; }
 .dia-box.dunkel .dia .wertetext { fill: #ececec; stroke: none; }
 .dia-box.dunkel .legende { color: #e0e0e0; }
+.dia-box.dunkel .dia .balkentext.aussen { fill: #e0e0e0; }
+.dia-box.dunkel .dia.torte path { stroke: #444; }
 .chip.gesperrt { opacity: .5; cursor: not-allowed; }
 .hinweis-klein { font-size: .8rem; color: #6b7378; margin: .3em 0 .5em; }
 .dia .balkentext { font-size: 11px; font-weight: 600; fill: #fff; pointer-events: none; }

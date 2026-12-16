@@ -28,7 +28,7 @@
   const F = {
     pv: '#f2b01e', speicher: '#2ca58d', netz: '#8c8c8c', autarkie: '#c0392b', haus: '#3b7dd8', inSpeicher: '#7fc8a9', insNetz: '#b9b9b9',
     wp: '#e67e22', waerme: '#f5b971', zuhause: '#8e44ad', ladesaeule: '#c39bd3', km: '#34495e',
-    anlage: '#7f8c8d', kNetz: '#95a5a6', kLS: '#bb8fce', einsp: '#27ae60', ergebnis: '#1f6f5c', diesel: '#a04000'
+    anlage: '#7f8c8d', kNetz: '#95a5a6', kLS: '#bb8fce', einsp: '#27ae60', ergebnis: '#188c6a', diesel: '#a04000'
   };
 
   // Feste Zählerauswahl – in den Einstellungen nur an- oder abhaken
@@ -532,7 +532,10 @@
     if ($('#dMonat')) $('#dMonat').onchange = ev => { ui.diaMonat = Number(ev.target.value); ansichtDiagramme(); };
 
     const raster = $('#dRaster');
-    const box = () => { const d = document.createElement('div'); d.className = 'dia-box'; raster.appendChild(d); return d; };
+    // dunkles Diagramm wie bei den PV-Diagrammen; die Kostentabelle bleibt hell
+    const box = (hell) => { const d = document.createElement('div'); d.className = 'dia-box' + (hell ? '' : ' dunkel'); raster.appendChild(d); return d; };
+    const balken = (ziel, opt) => D.balken(ziel, { glanz: true, ...opt });
+    const HELL = '#e6e6e6', HELLGRAU = '#bdbdbd', ROT = '#ff5a4a';   // Linienfarben, die auf dem dunklen Grund gut zu sehen sind
     // Verträge und Preise haben viele beschriftete Balken: breitere Diagramme, in echter Pixelbreite gezeichnet
     raster.classList.toggle('breit', ui.diaArt === 'vertraege' || ui.diaArt === 'preis');
     // Endbreite eines Diagramms vorab berechnen (das Raster ordnet sich erst um, wenn alle Diagramme da sind)
@@ -545,11 +548,11 @@
     const jahreMit = z => js.filter(j => R.jahresSumme(daten, z.id, j).monate > 0);
 
     if (ui.diaArt === 'verlauf') gewaehlt.forEach(z => {
-      D.balken(box(), {
+      balken(box(), {
         titel: `${z.name}: Verbrauch ${ui.jahr} je Monat`, quelle: 'abgelesene Zählerstände (Monatsverbrauch = Stand − Vormonat)', kategorien: R.MONATE_KURZ, einheit: z.einheit,
         reihen: [{ name: `Verbrauch ${ui.jahr}`, werte: R.jahresVerlauf(daten, z.id, ui.jahr), farbe: z.farbe, nk: z.nachkomma, einheit: z.einheit },
-          { name: `Verbrauch ${ui.jahr - 1} (Vorjahr)`, typ: 'linie', werte: R.jahresVerlauf(daten, z.id, ui.jahr - 1), farbe: '#555', strich: true, nk: z.nachkomma, einheit: z.einheit },
-          { name: 'Ø Verbrauch aller Jahre', typ: 'linie', werte: R.monatsMittel(daten, z.id), farbe: '#c0392b', ohnePunkte: true, nk: z.nachkomma, einheit: z.einheit }]
+          { name: `Verbrauch ${ui.jahr - 1} (Vorjahr)`, typ: 'linie', werte: R.jahresVerlauf(daten, z.id, ui.jahr - 1), farbe: HELLGRAU, strich: true, nk: z.nachkomma, einheit: z.einheit },
+          { name: 'Ø Verbrauch aller Jahre', typ: 'linie', werte: R.monatsMittel(daten, z.id), farbe: ROT, ohnePunkte: true, nk: z.nachkomma, einheit: z.einheit }]
       });
     });
     if (ui.diaArt === 'vergleich') gewaehlt.forEach(z => {
@@ -557,10 +560,10 @@
       const w = jj.map(j => R.verbrauch(daten, z.id, R.schluessel(j, ui.diaMonat)));
       const vorhanden = w.filter(x => x !== null);
       const mittel = vorhanden.length ? R.summe(vorhanden) / vorhanden.length : null;
-      D.balken(box(), {
+      balken(box(), {
         titel: `${z.name}: ${R.MONATE[ui.diaMonat - 1]} im Vergleich der Jahre`, quelle: 'abgelesene Zählerstände', kategorien: jj.map(String), einheit: z.einheit,
         reihen: [{ name: `Verbrauch im ${R.MONATE[ui.diaMonat - 1]}`, werte: w, farbe: z.farbe, nk: z.nachkomma, einheit: z.einheit },
-          { name: 'Ø aller Jahre', typ: 'linie', werte: jj.map(() => mittel), farbe: '#c0392b', ohnePunkte: true, nk: z.nachkomma, einheit: z.einheit }]
+          { name: 'Ø aller Jahre', typ: 'linie', werte: jj.map(() => mittel), farbe: ROT, ohnePunkte: true, nk: z.nachkomma, einheit: z.einheit }]
       });
     });
     if (ui.diaArt === 'jahre') gewaehlt.forEach(z => {
@@ -569,25 +572,25 @@
       const alle = kj.map(x => x.j).sort();
       const ve = z.vertragEinheit || z.einheit;
       if (!alle.length) return;
-      D.balken(box(), {
+      balken(box(), {
         titel: `${z.name}: Verbrauch und Kosten je Kalenderjahr`, quelle: 'Verträge / Jahresabrechnungen, tagesgenau auf die Kalenderjahre verteilt', kategorien: alle.map(String), einheit: ve, einheitRechts: '€',
         reihen: [{ name: `Verbrauch laut Abrechnung (${ve}, Balken, Achse links)`, werte: alle.map(j => { const x = kj.find(y => y.j === j); return x ? x.menge : null; }), farbe: z.farbe, einheit: ve },
-          { name: 'Kosten laut Abrechnung (€, Linie, Achse rechts)', typ: 'linie', achse: 'rechts', werte: alle.map(j => { const x = kj.find(y => y.j === j); return x ? x.kosten : null; }), farbe: '#333', einheit: '€' }]
+          { name: 'Kosten laut Abrechnung (€, Linie, Achse rechts)', typ: 'linie', achse: 'rechts', werte: alle.map(j => { const x = kj.find(y => y.j === j); return x ? x.kosten : null; }), farbe: HELL, einheit: '€' }]
       });
     });
     if (ui.diaArt === 'vertraege') gewaehlt.forEach(z => {
       const l = (daten.vertraege[z.id] || []).slice().sort((a, b) => a.von.localeCompare(b.von));
       const ve = z.vertragEinheit || z.einheit;
-      D.balken(box(), {
+      balken(box(), {
         titel: `${z.name}: Verbrauch und Kosten je Abrechnungszeitraum`, quelle: 'Verträge / Jahresabrechnungen (Zeiträume wie auf der Rechnung)', kategorien: l.map(vertragZeit), alleKategorien: true, breite: pxBreite(), balkenText: l.map(v => v.versorger || ''), balkenErstesWort: true, hoehe: 380, einheit: ve, einheitRechts: '€',
         reihen: [{ name: `Verbrauch laut Abrechnung (${ve}, Balken, Achse links)`, werte: l.map(v => v.menge), farbe: z.farbe, einheit: ve },
-          { name: 'Kosten nach Bonus (€, Linie, Achse rechts)', typ: 'linie', achse: 'rechts', werte: l.map(v => (Number(v.kosten) ? R.vertrag(v).gesamt : null)), farbe: '#333', einheit: '€' }]   // noch nicht abgerechnet: keine Kosten
+          { name: 'Kosten nach Bonus (€, Linie, Achse rechts)', typ: 'linie', achse: 'rechts', werte: l.map(v => (Number(v.kosten) ? R.vertrag(v).gesamt : null)), farbe: HELL, einheit: '€' }]   // noch nicht abgerechnet: keine Kosten
       });
     });
     if (ui.diaArt === 'preis') gewaehlt.forEach(z => {
       const l = (daten.vertraege[z.id] || []).slice().sort((a, b) => a.von.localeCompare(b.von));
       const ve = z.vertragEinheit || z.einheit, cent = ve === 'kWh';
-      D.balken(box(), {
+      balken(box(), {
         titel: `${z.name}: Preis je ${cent ? 'kWh' : ve} je Abrechnungszeitraum`, quelle: 'Verträge: Kosten nach Bonus ÷ Verbrauch laut Abrechnung', kategorien: l.map(vertragZeit), alleKategorien: true, breite: pxBreite(), balkenText: l.map(v => v.versorger || ''), balkenErstesWort: true, hoehe: 380, einheit: cent ? 'ct/kWh' : '€/' + ve,
         reihen: [{ name: cent ? 'Cent je kWh (Balken)' : 'Euro je ' + ve + ' (Balken)', werte: l.map(v => { const p = R.vertrag(v).preis; return p === null ? null : (cent ? p * 100 : p); }), farbe: z.farbe, nk: 2, einheit: cent ? 'ct' : '€' }]
       });
@@ -603,7 +606,7 @@
       const teile = kj.map(({ z, l }) => { const y = l.find(q => q.j === ui.kostenJahr); return { name: z.name, wert: y ? y.kosten : 0, tage: y ? y.tage : 0, farbe: z.farbe }; });
       const s = R.summe(teile.map(t => t.wert));
       D.torte(box(), { titel: `Kostenverteilung ${ui.kostenJahr}`, quelle: 'Verträge / Jahresabrechnungen, tagesgenau auf das Kalenderjahr verteilt', teile, einheit: '€' });
-      const tab = box();
+      const tab = box(true);
       tab.innerHTML = `<div class="dia-titel">Kosten ${ui.kostenJahr}</div><table class="tabelle"><tbody>${teile.map(t => `<tr><th>${esc(t.name)}</th><td class="zahl">${eur(t.wert)}</td><td><small>${t.tage && t.tage < 365 ? 'nur ' + t.tage + ' Tage abgerechnet' : ''}</small></td></tr>`).join('')}</tbody>
         <tfoot><tr><th>Jahreskosten</th><td class="zahl"><b>${eur(s)}</b></td><td></td></tr><tr><th>Monatskosten</th><td class="zahl">${eur(s / 12)}</td><td></td></tr></tfoot></table>
         <p class="hinweis">Laufende Verträge ohne eingetragene Kosten werden noch nicht mitgerechnet.</p>`;
