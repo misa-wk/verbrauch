@@ -68,6 +68,15 @@
 
     const teile = [];
     teile.push(`<svg viewBox="0 0 ${B} ${H}" class="dia" role="img" xmlns="${NS}">`);
+    // Glanz wie die abgeschrägten Balken in Excel: hell am Rand links/oben, zur Mitte klar, rechts leicht abgedunkelt
+    const glanz = opt.glanz ? 'gl' + Math.random().toString(36).slice(2, 8) : '';
+    if (glanz) teile.push(`<defs>
+      <linearGradient id="${glanz}" x1="0" x2="1" y1="0" y2="0">
+        <stop offset="0" stop-color="#fff" stop-opacity=".38"/><stop offset=".12" stop-color="#fff" stop-opacity=".14"/>
+        <stop offset=".5" stop-color="#fff" stop-opacity="0"/><stop offset=".88" stop-color="#000" stop-opacity=".06"/>
+        <stop offset="1" stop-color="#000" stop-opacity=".28"/></linearGradient>
+      <linearGradient id="${glanz}o" x1="0" x2="0" y1="0" y2="1">
+        <stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>`);
     // Raster + Achsen
     sl.ticks.forEach(t => {
       teile.push(`<line x1="${L}" x2="${B - R}" y1="${y(t, sl)}" y2="${y(t, sl)}" class="${t === 0 ? 'nulllinie' : 'raster'}"/>`);
@@ -105,7 +114,12 @@
           const x = L + breit * i + breit * 0.11 + gb * gi;
           let a, b;
           if (v >= 0) { a = y(pos + v, sl); b = y(pos, sl); pos += v; } else { a = y(neg, sl); b = y(neg + v, sl); neg += v; }
-          teile.push(`<rect x="${x.toFixed(1)}" y="${a.toFixed(1)}" width="${Math.max(gb - 1, 1).toFixed(1)}" height="${Math.max(b - a, 0.5).toFixed(1)}" fill="${r.farbe}" data-i="${i}"><title>${esc(opt.balkenText ? opt.balkenText[i] + ' ' : '')}${esc(katText(kat[i]))} – ${esc(r.name)}: ${fmt(v, r.nk)} ${esc(r.einheit || opt.einheit || '')}</title></rect>`);
+          const bw = Math.max(gb - 1, 1), bh = Math.max(b - a, 0.5), rund = glanz ? Math.min(3, bw / 6, bh / 2) : 0;
+          teile.push(`<rect x="${x.toFixed(1)}" y="${a.toFixed(1)}" width="${bw.toFixed(1)}" height="${bh.toFixed(1)}" rx="${rund.toFixed(1)}" fill="${r.farbe}" data-i="${i}"><title>${esc(opt.balkenText ? opt.balkenText[i] + ' ' : '')}${esc(katText(kat[i]))} – ${esc(r.name)}: ${fmt(v, r.nk)} ${esc(r.einheit || opt.einheit || '')}</title></rect>`);
+          if (glanz) {   // Glanzschicht über jedem Teilstück, oben eine helle Kante
+            teile.push(`<rect x="${x.toFixed(1)}" y="${a.toFixed(1)}" width="${bw.toFixed(1)}" height="${bh.toFixed(1)}" rx="${rund.toFixed(1)}" fill="url(#${glanz})" pointer-events="none"/>`);
+            if (bh > 4) teile.push(`<rect x="${(x + 1).toFixed(1)}" y="${(a + 0.5).toFixed(1)}" width="${(bw - 2).toFixed(1)}" height="${Math.min(4, bh / 3).toFixed(1)}" rx="${rund.toFixed(1)}" fill="url(#${glanz}o)" pointer-events="none"/>`);
+          }
           // Text senkrecht in den Balken (z. B. Name des Versorgers); passt er nicht hinein, steht er über dem Balken
           if (opt.balkenText && opt.balkenText[i] && g.reihen.length === 1 && v > 0) {
             const t = opt.balkenErstesWort ? String(opt.balkenText[i]).trim().split(/\s+/)[0] : opt.balkenText[i], lang = t.length * 5.9 + 6, mx = x + gb / 2 + 4;
@@ -114,6 +128,12 @@
             teile.push(`<text class="balkentext${innen ? '' : ' aussen'}" transform="translate(${mx.toFixed(1)} ${ys.toFixed(1)}) rotate(-90)">${esc(t)}</text>`);
           }
         });
+        // Gesamtwert über der Säule (wie in Excel)
+        if (opt.summen && gb >= 22 && (pos || neg)) {
+          const xm = L + breit * i + breit * 0.11 + gb * gi + (gb - 1) / 2, sum = pos + neg;
+          const ys = pos ? y(pos, sl) - 5 : y(neg, sl) + 12;
+          teile.push(`<text x="${xm.toFixed(1)}" y="${ys.toFixed(1)}" class="summe" text-anchor="middle">${fmt(sum, Math.abs(sum) < 10 && sum % 1 ? 1 : 0)}</text>`);
+        }
       }
     });
     // Beschriftung auch dort, wo es (noch) keinen Balken gibt, z. B. laufender Vertrag ohne Abrechnung
@@ -132,7 +152,7 @@
         d += (offen ? 'L' : 'M') + px.toFixed(1) + ' ' + py.toFixed(1);
         offen = true;
       });
-      teile.push(`<path d="${d}" fill="none" stroke="${r.farbe}" stroke-width="2.5" ${r.strich ? 'stroke-dasharray="6 4"' : ''}/>`);
+      teile.push(`<path d="${d}" fill="none" stroke="${r.farbe}" stroke-width="${glanz ? 3.5 : 2.5}" stroke-linejoin="round" ${r.strich ? 'stroke-dasharray="6 4"' : ''}/>`);
       if (!r.ohnePunkte) r.werte.forEach((v, i) => {
         if (v === null || v === undefined) return;
         const wert = r.prozent ? fmt(v * 100, 1) + ' %' : fmt(v, r.nk) + ' ' + (r.einheit || '');

@@ -199,6 +199,18 @@ svg.dia.torte { max-width: 300px; margin: 0 auto; }
 .dia .achse { font-size: 11px; fill: #6b7378; }
 .dia .achse.saeule { font-size: 10px; fill: #9aa2a6; }
 .dia .wertetext { font-size: 10px; font-weight: 600; pointer-events: none; paint-order: stroke; stroke: #fff; stroke-width: 3px; }
+.dia .summe { font-size: 11px; fill: #37474f; }
+/* Dunkles Diagramm wie im Excel-Dashboard: Grau, in der Mitte heller, zum Rand dunkler */
+.dia-box.dunkel { background: radial-gradient(ellipse 75% 70% at 50% 45%, #5d5d5d 0%, #474747 45%, #2e2e2e 100%); color: #e6e6e6; box-shadow: 0 2px 8px rgba(0, 0, 0, .25); }
+.dia-box.dunkel .dia-titel { color: #f0f0f0; text-align: center; font-size: 1.05rem; letter-spacing: .02em; }
+.dia-box.dunkel .dia-quelle { color: #b5b5b5; text-align: center; }
+.dia-box.dunkel .dia .achse { fill: #d2d2d2; }
+.dia-box.dunkel .dia .achse.saeule { fill: #a9a9a9; }
+.dia-box.dunkel .dia .raster { stroke: #575757; }
+.dia-box.dunkel .dia .nulllinie { stroke: #9a9a9a; }
+.dia-box.dunkel .dia .summe { fill: #ececec; }
+.dia-box.dunkel .dia .wertetext { fill: #ececec; stroke: none; }
+.dia-box.dunkel .legende { color: #e0e0e0; }
 .chip.gesperrt { opacity: .5; cursor: not-allowed; }
 .hinweis-klein { font-size: .8rem; color: #6b7378; margin: .3em 0 .5em; }
 .dia .balkentext { font-size: 11px; font-weight: 600; fill: #fff; pointer-events: none; }

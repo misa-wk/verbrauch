@@ -1041,7 +1041,7 @@
         ${ui.pvZeit === 'monate' ? `<label class="feld inline">Jahr ${jahresAuswahl('pdJahr', ui.pvJahr, js)}</label>` : ''}
         ${ui.pvZeit === 'vergleich' ? `<label class="feld inline">Monat <select id="pdMonat">${R.MONATE.map((m, i) => `<option value="${i + 1}" ${i + 1 === ui.pvMonat ? 'selected' : ''}>${m}</option>`).join('')}</select></label>` : ''}
       </div>
-      <div class="dia-box gross" id="pdDia"></div>
+      <div class="dia-box gross dunkel" id="pdDia"></div>
     </section>`;
     inhalt.querySelectorAll('[data-g]').forEach(b => { b.onclick = () => {
       const k = b.dataset.g;
@@ -1092,7 +1092,8 @@
         titel: `${g.titel} ${titelZeit}`, kategorien: punkte.map(p => p.name), einheit, hoehe, stapelText,
         breite: box.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight),
         quelle: mitErgebnis ? 'erfasste PV-Monatswerte, gerechnet mit den Referenzwerten des Jahres' : 'erfasste PV-Monatswerte (Photovoltaik → Monat erfassen)',
-        einheitRechts: g.autarkie ? 'Autarkie' : g.km ? 'km' : dieselAn ? '€/l' : g.ergebnis ? '€' : '', prozentRechts: !!g.autarkie, reihen
+        einheitRechts: g.autarkie ? 'Autarkie' : g.km ? 'km' : dieselAn ? '€/l' : g.ergebnis ? '€' : '', prozentRechts: !!g.autarkie, reihen,
+        glanz: true, summen: true   // Aussehen wie das Excel-Dashboard: glänzende Balken, Gesamtwert über jeder Säule
       });
     };
     malen(320);
