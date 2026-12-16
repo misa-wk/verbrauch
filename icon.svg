@@ -1,18 +1,20 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <!-- Grünes Feld, oben roter Streifen „VERBRAUCH“ (Rot wie Abrechnung/Ersatzteile), Tacho mittig darunter.
+  <!-- Rotes Feld (wie das frühere Symbol, einen Hauch dunkler), weißes Haus, roter Stift mit weißem Rand.
+       Dach und Schornstein sind wie beim alten Symbol durch einen roten Strich abgesetzt.
        Gleiches Motiv wie werkzeuge\Handy_Symbole_erstellen.ps1 -->
-  <defs><clipPath id="ecken"><rect width="64" height="64" rx="12"/></clipPath></defs>
-  <g clip-path="url(#ecken)">
-    <rect width="64" height="64" fill="#1f6f5c"/>
-    <rect width="64" height="16" fill="#e2001a"/>
-  </g>
-  <text x="32" y="11.6" text-anchor="middle" font-family="'Arial Black', Arial, sans-serif" font-weight="900" font-size="8.6"
-        textLength="55" lengthAdjust="spacingAndGlyphs" fill="#fff">VERBRAUCH</text>
-  <!-- Tacho: Original um (32|36), auf 0,78 verkleinert, Mitte bei (32|40) = Mitte zwischen Streifen (16) und Unterkante (64) -->
-  <g transform="translate(32 40) scale(0.78) translate(-32 -36)">
-    <circle cx="32" cy="36" r="20" fill="none" stroke="#fff" stroke-width="5"/>
-    <path d="M32 36 L44 22" stroke="#f2b01e" stroke-width="5" stroke-linecap="round"/>
-    <circle cx="32" cy="36" r="4" fill="#fff"/>
-    <rect x="20" y="46" width="24" height="5" rx="2" fill="#fff"/>
+  <rect width="64" height="64" rx="12" fill="#d92f2f"/>
+  <!-- Schornstein, darüber das Dach mit rotem Rand (trennt Schornstein und Dach) -->
+  <rect x="14" y="9" width="5" height="17" fill="#fff"/>
+  <polyline points="7,31 29,11 51,31" fill="none" stroke="#d92f2f" stroke-width="9" stroke-linecap="butt" stroke-linejoin="miter"/>
+  <polyline points="7,31 29,11 51,31" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="butt" stroke-linejoin="miter"/>
+  <!-- Hauskörper mit Giebel, durch einen roten Spalt vom Dach getrennt; Tür als rote Öffnung -->
+  <polygon points="29,17.8 45,32.3 45,52 13,52 13,32.3" fill="#fff"/>
+  <rect x="19" y="40" width="7.5" height="12" fill="#d92f2f"/>
+  <!-- Stift: schräg von rechts oben, Spitze unten -->
+  <g transform="translate(35 52) rotate(-50)">
+    <path d="M0 0 L8 -4.5 L38 -4.5 Q41 -4.5 41 -1.5 L41 1.5 Q41 4.5 38 4.5 L8 4.5 Z" fill="#d92f2f" stroke="#d92f2f" stroke-width="6.4" stroke-linejoin="round"/>
+    <path d="M0 0 L8 -4.5 L38 -4.5 Q41 -4.5 41 -1.5 L41 1.5 Q41 4.5 38 4.5 L8 4.5 Z" fill="#d92f2f" stroke="#fff" stroke-width="2.2" stroke-linejoin="round"/>
+    <path d="M8 -4.5 L8 4.5 M34 -4.5 L34 4.5" stroke="#fff" stroke-width="2.2"/>
+    <path d="M0 0 L3.6 -2 L3.6 2 Z" fill="#fff"/>
   </g>
 </svg>
