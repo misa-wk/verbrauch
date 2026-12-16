@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Verbrauch</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#1f6f5c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Verbrauch">
+<link rel="stylesheet" href="css/app.css?v=2">
+</head>
+<body>
+<header class="kopf">
+  <div class="marke"><img src="icon.svg" alt="" width="26" height="26"> Verbrauch</div>
+  <select id="profilWahl" class="profilwahl" title="Datenbestand wechseln" hidden></select>
+  <div class="dateistatus" id="dateistatus"></div>
+</header>
+<nav class="hauptnav" id="hauptnav" hidden>
+  <a href="#start" data-ansicht="start">Übersicht</a>
+  <a href="#ablesen" data-ansicht="ablesen" class="wichtig">Ablesen</a>
+  <a href="#staende" data-ansicht="staende">Zählerstände</a>
+  <a href="#diagramme" data-ansicht="diagramme">Diagramme</a>
+  <a href="#vertraege" data-ansicht="vertraege" class="pc">Verträge</a>
+  <a href="#pv" data-ansicht="pv" data-nur="pv">Photovoltaik</a>
+  <a href="#pvdia" data-ansicht="pvdia" data-nur="pv">PV-Diagramme</a>
+  <a href="#einstellungen" data-ansicht="einstellungen">Einstellungen</a>
+</nav>
+<main id="inhalt"><p class="laden">Wird geladen …</p></main>
+<div id="meldung" class="meldung" role="status"></div>
+<input type="file" id="jsonDatei" accept="application/json,.json" hidden>
+
+<script src="js/onedrive-config.js?v=2"></script>
+<script src="js/onedrive.js?v=2"></script>
+<script src="js/speicher.js?v=2"></script>
+<script src="js/rechnen.js?v=2"></script>
+<script src="js/diagramm.js?v=2"></script>
+<script src="js/app.js?v=2"></script>
+</body>
+</html>
