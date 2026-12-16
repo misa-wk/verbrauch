@@ -137,6 +137,8 @@
         if (v === null || v === undefined) return;
         const wert = r.prozent ? fmt(v * 100, 1) + ' %' : fmt(v, r.nk) + ' ' + (r.einheit || '');
         teile.push(`<circle cx="${(L + breit * (i + 0.5)).toFixed(1)}" cy="${y(v, s).toFixed(1)}" r="3.5" fill="${r.farbe}"><title>${esc(kat[i])} – ${esc(r.name)}: ${esc(wert)}</title></circle>`);
+        // Wert über dem Punkt (wie die Datenbeschriftung in Excel)
+        if (r.beschriften) teile.push(`<text x="${(L + breit * (i + 0.5)).toFixed(1)}" y="${(y(v, s) - 8).toFixed(1)}" class="wertetext" text-anchor="middle" fill="${r.farbe}">${fmt(v, r.nk)}</text>`);
       });
     });
     teile.push('</svg>');

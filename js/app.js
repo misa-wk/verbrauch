@@ -996,7 +996,7 @@
     wpVerbrauch: '#76ae2c', wpWaerme: '#ff0000',
     zuhause: '#993300', ladesaeule: '#8f77ad', km: '#92d050',
     kAnlage: '#c00000', kNetz: '#262626', kLS: '#643969',
-    eHaus: '#f5750b', eWP: '#76ae2c', eAuto: '#27c3bf', eEinsp: '#ffd85b', amortisierung: '#ff3300'
+    eHaus: '#f5750b', eWP: '#76ae2c', eAuto: '#27c3bf', eEinsp: '#ffd85b', amortisierung: '#ff3300', diesel: '#8d8351'
   };
   function pvGruppen() {
     const e = E();
@@ -1023,6 +1023,9 @@
     const aus = ui.pvAusL = ui.pvAusL || [];
     const mitAutarkie = gew.some(g => g.autarkie), mitKm = gew.some(g => g.km), mitErgebnis = gew.some(g => g.ergebnis);
     const kmAn = mitKm && !aus.includes('km'), autarkieAn = mitAutarkie && !aus.includes('autarkie') && !kmAn;   // rechts nur eine Achse
+    const ergebnisAn = mitErgebnis && !aus.includes('ergebnis') && ui.pvZeit !== 'vergleich';
+    // Dieselpreis (€/l) als Linie im Kosten-Diagramm wie in Excel; teilt sich die rechte Achse nicht mit der Amortisierung
+    const mitDiesel = ui.pvGruppen.includes('kosten') && !!E().eauto, dieselAn = mitDiesel && !aus.includes('diesel') && !ergebnisAn;
     const chip = (f, t, farbe, an, sperre) => `<label class="chip${sperre ? ' gesperrt' : ''}" style="--farbe:${farbe}" ${sperre ? `title="${sperre}"` : ''}><input type="checkbox" value="${f}" ${an ? 'checked' : ''} ${sperre ? 'disabled' : ''}> ${t}</label>`;
     inhalt.innerHTML = `<section>
       <h1>PV-Diagramme</h1>
@@ -1032,7 +1035,8 @@
         <div class="chips">${gew.map(g => g.reihen.map(([f, t, farbe]) => chip(f, t, farbe, !aus.includes(f))).join('')).join('')}
           ${mitAutarkie ? chip('autarkie', 'Autarkie', XF.autarkie, autarkieAn, kmAn ? 'Bei eingeschalteter Kilometerlinie ist die rechte Achse belegt.' : '') : ''}
           ${mitKm ? chip('km', 'Kilometer', XF.km, kmAn) : ''}
-          ${mitErgebnis ? chip('ergebnis', 'Amortisierung', XF.amortisierung, !aus.includes('ergebnis')) : ''}</div>
+          ${mitErgebnis ? chip('ergebnis', 'Amortisierung', XF.amortisierung, !aus.includes('ergebnis')) : ''}
+          ${mitDiesel ? chip('diesel', 'Dieselpreis', XF.diesel, dieselAn, ergebnisAn ? 'Bei eingeschalteter Amortisierungslinie ist die rechte Achse belegt.' : '') : ''}</div>
         <div class="umschalter klein">${[['monate', 'Monate eines Jahres'], ['jahre', 'Alle Jahre'], ['vergleich', 'Monatsvergleich']].map(([k, t]) => `<button data-z="${k}" class="${k === ui.pvZeit ? 'an' : ''}">${t}</button>`).join('')}</div>
         ${ui.pvZeit === 'monate' ? `<label class="feld inline">Jahr ${jahresAuswahl('pdJahr', ui.pvJahr, js)}</label>` : ''}
         ${ui.pvZeit === 'vergleich' ? `<label class="feld inline">Monat <select id="pdMonat">${R.MONATE.map((m, i) => `<option value="${i + 1}" ${i + 1 === ui.pvMonat ? 'selected' : ''}>${m}</option>`).join('')}</select></label>` : ''}
@@ -1077,7 +1081,7 @@
     }));
     if (autarkieAn) reihen.push({ name: 'Autarkie (%, Linie, Achse rechts)', typ: 'linie', achse: 'rechts', prozent: true, farbe: XF.autarkie, werte: punkte.map(p => p.e ? p.r.autarkie : null) });
     if (kmAn) reihen.push({ name: 'gefahrene km (Linie, Achse rechts)', typ: 'linie', achse: 'rechts', farbe: XF.km, einheit: 'km', werte: punkte.map(p => p.e ? p.r.gefKm : null) });
-    const ergebnisAn = mitErgebnis && !aus.includes('ergebnis') && ui.pvZeit !== 'vergleich';
+    if (dieselAn) reihen.push({ name: 'Dieselpreis (€/l, Linie, Achse rechts)', typ: 'linie', achse: 'rechts', beschriften: true, farbe: XF.diesel, einheit: '€/l', nk: 2, werte: punkte.map(p => p.e && p.e.dieselpreis ? p.e.dieselpreis : null) });
     if (ergebnisAn) reihen.push({ name: 'Amortisierung: Einsparung − Anlage kumuliert (€, Linie, Achse rechts)', typ: 'linie', achse: 'rechts', farbe: XF.amortisierung, einheit: '€', werte: punkte.map(p => p.e ? p.ergebnis : null) });
     const g = { titel: gew.map(x => x.titel).join(' und '), ergebnis: ergebnisAn, autarkie: autarkieAn, km: kmAn };
     // Diagramm in echter Pixelgröße zeichnen und so hoch machen, dass es ohne Scrollen ins Fenster passt
@@ -1088,7 +1092,7 @@
         titel: `${g.titel} ${titelZeit}`, kategorien: punkte.map(p => p.name), einheit, hoehe, stapelText,
         breite: box.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight),
         quelle: mitErgebnis ? 'erfasste PV-Monatswerte, gerechnet mit den Referenzwerten des Jahres' : 'erfasste PV-Monatswerte (Photovoltaik → Monat erfassen)',
-        einheitRechts: g.autarkie ? 'Autarkie' : g.km ? 'km' : g.ergebnis ? '€' : '', prozentRechts: !!g.autarkie, reihen
+        einheitRechts: g.autarkie ? 'Autarkie' : g.km ? 'km' : dieselAn ? '€/l' : g.ergebnis ? '€' : '', prozentRechts: !!g.autarkie, reihen
       });
     };
     malen(320);
