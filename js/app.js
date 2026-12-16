@@ -353,9 +353,10 @@
         if (st !== null && !isNaN(st) && v) {
           const vb = zw ? (zahlLesen(box.querySelector('.a-alt').value) || 0) - v.w.stand + st - (zahlLesen(box.querySelector('.a-neu').value) || 0) : st - v.w.stand;
           const lueck = monateZwischen(v.k, k);
-          txt = `Verbrauch: <b>${zfmt(z, vb)} ${esc(z.einheit)}</b>${lueck > 1 ? ` <span class="warn">über ${lueck} Monate</span>` : ''}${!zw && vb < 0 ? ' <span class="warn">kleiner als vorher – Zählerwechsel?</span>' : ''}`;
+          txt = `Verbrauch: <b>${zfmt(z, vb)} ${esc(z.einheit)}</b>${lueck > 1 ? ` <span class="warn">über ${lueck} Monate</span>` : ''}${!zw && vb < 0 ? ' <span class="warn">kleiner als der letzte Stand – so nicht speicherbar (Zählerwechsel?)</span>' : ''}`;
         }
         box.querySelector('.a-vb').innerHTML = txt;
+        box.querySelector('.a-stand').classList.toggle('fehler', !!(st !== null && !isNaN(st) && v && !zw && st < v.w.stand));
       };
       box.querySelectorAll('input').forEach(i => { i.oninput = neu; i.onchange = neu; });
       neu();
@@ -384,8 +385,10 @@
         if (na) w.neuAnfang = na;
       }
       const v = R.vorherigerStand(daten, z.id, k);
+      // kleiner als der letzte Stand: nur mit „Zählerwechsel“ erlaubt (Wunsch vom 16.12.2026)
       if (v && !zw && st < v.w.stand) {
-        if (!confirm(`${z.name}: ${zfmt(z, st)} ist kleiner als der letzte Stand ${zfmt(z, v.w.stand)} (${monatText(v.k)}).\n\nTrotzdem so speichern? (Bei einem Zählerwechsel bitte das Häkchen „Zählerwechsel“ setzen.)`)) return;
+        box.querySelector('.a-stand').classList.add('fehler');
+        return melden(`${z.name}: ${zfmt(z, st)} ist kleiner als der letzte Stand ${zfmt(z, v.w.stand)} (${monatText(v.k)}). Bitte prüfen – bei einem neuen Zähler das Häkchen „Zählerwechsel“ setzen.`, 'fehler');
       }
       // nächster Stand darf nicht kleiner sein
       const nach = R.monateMitStand(daten, z.id).find(x => x > k);
