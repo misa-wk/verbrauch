@@ -1,7 +1,18 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect width="64" height="64" rx="12" fill="#1f6f5c"/>
-  <circle cx="32" cy="36" r="20" fill="none" stroke="#fff" stroke-width="5"/>
-  <path d="M32 36 L44 22" stroke="#f2b01e" stroke-width="5" stroke-linecap="round"/>
-  <circle cx="32" cy="36" r="4" fill="#fff"/>
-  <rect x="20" y="46" width="24" height="5" rx="2" fill="#fff"/>
+  <!-- Grünes Feld, oben roter Streifen „VERBRAUCH“ (Rot wie Abrechnung/Ersatzteile), Tacho mittig darunter.
+       Gleiches Motiv wie werkzeuge\Handy_Symbole_erstellen.ps1 -->
+  <defs><clipPath id="ecken"><rect width="64" height="64" rx="12"/></clipPath></defs>
+  <g clip-path="url(#ecken)">
+    <rect width="64" height="64" fill="#1f6f5c"/>
+    <rect width="64" height="16" fill="#e2001a"/>
+  </g>
+  <text x="32" y="11.6" text-anchor="middle" font-family="'Arial Black', Arial, sans-serif" font-weight="900" font-size="8.6"
+        textLength="55" lengthAdjust="spacingAndGlyphs" fill="#fff">VERBRAUCH</text>
+  <!-- Tacho: Original um (32|36), auf 0,78 verkleinert, Mitte bei (32|40) = Mitte zwischen Streifen (16) und Unterkante (64) -->
+  <g transform="translate(32 40) scale(0.78) translate(-32 -36)">
+    <circle cx="32" cy="36" r="20" fill="none" stroke="#fff" stroke-width="5"/>
+    <path d="M32 36 L44 22" stroke="#f2b01e" stroke-width="5" stroke-linecap="round"/>
+    <circle cx="32" cy="36" r="4" fill="#fff"/>
+    <rect x="20" y="46" width="24" height="5" rx="2" fill="#fff"/>
+  </g>
 </svg>
