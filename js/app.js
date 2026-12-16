@@ -1048,11 +1048,26 @@
     if (g.autarkie && !aus.includes('autarkie')) reihen.push({ name: 'Autarkie (%, Linie, Achse rechts)', typ: 'linie', achse: 'rechts', prozent: true, farbe: F.autarkie, werte: punkte.map(p => p.e ? p.r.autarkie : null) });
     if (g.km && !aus.includes('km')) reihen.push({ name: 'gefahrene km (Linie, Achse rechts)', typ: 'linie', achse: 'rechts', farbe: F.km, einheit: 'km', werte: punkte.map(p => p.e ? p.r.gefKm : null) });
     if (g.ergebnis && !aus.includes('ergebnis') && ui.pvZeit !== 'vergleich') reihen.push({ name: 'Ergebnis kumuliert: Einsparung − Anlage (€, Linie, Achse rechts)', typ: 'linie', achse: 'rechts', farbe: F.ergebnis, einheit: '€', werte: punkte.map(p => p.e ? p.ergebnis : null) });
-    D.balken($('#pdDia'), {
-      titel: `${g.titel} ${titelZeit}`, kategorien: punkte.map(p => p.name), einheit: g.einheit, hoehe: 380,
-      quelle: g.ergebnis ? 'erfasste PV-Monatswerte, gerechnet mit den Referenzwerten des Jahres' : 'erfasste PV-Monatswerte (Photovoltaik → Monat erfassen)',
-      einheitRechts: g.autarkie ? 'Autarkie' : g.km ? 'km' : g.ergebnis ? '€' : '', prozentRechts: !!g.autarkie, reihen
-    });
+    // Diagramm in echter Pixelgröße zeichnen und so hoch machen, dass es ohne Scrollen ins Fenster passt
+    const box = $('#pdDia');
+    const malen = hoehe => {
+      const cs = getComputedStyle(box);
+      D.balken(box, {
+        titel: `${g.titel} ${titelZeit}`, kategorien: punkte.map(p => p.name), einheit: g.einheit, hoehe,
+        breite: box.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight),
+        quelle: g.ergebnis ? 'erfasste PV-Monatswerte, gerechnet mit den Referenzwerten des Jahres' : 'erfasste PV-Monatswerte (Photovoltaik → Monat erfassen)',
+        einheitRechts: g.autarkie ? 'Autarkie' : g.km ? 'km' : g.ergebnis ? '€' : '', prozentRechts: !!g.autarkie, reihen
+      });
+    };
+    malen(320);
+    if (window.innerWidth > 700) {
+      const svg = box.querySelector('svg.dia');
+      const rest = box.getBoundingClientRect().height - svg.getBoundingClientRect().height;   // Titel, Quelle, Legende, Innenabstand
+      const unten = parseFloat(getComputedStyle(inhalt).paddingBottom) || 16;
+      const frei = window.innerHeight - (box.getBoundingClientRect().top + window.scrollY) - rest - unten - 4;
+      malen(Math.max(240, Math.floor(frei)));
+    }
+    window.onresize = () => { clearTimeout(ui.pdNeu); ui.pdNeu = setTimeout(() => { if (ansicht() === 'pvdia') ansichtPVDia(); }, 150); };
   }
 
   // ------------------------------------------------------------------ Einstellungen
