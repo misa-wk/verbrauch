@@ -197,6 +197,9 @@ svg.dia.torte { max-width: 300px; margin: 0 auto; }
 .dia .raster { stroke: #eceff1; }
 .dia .nulllinie { stroke: #90a4ae; }
 .dia .achse { font-size: 11px; fill: #6b7378; }
+.dia .achse.saeule { font-size: 10px; fill: #9aa2a6; }
+.chip.gesperrt { opacity: .5; cursor: not-allowed; }
+.hinweis-klein { font-size: .8rem; color: #6b7378; margin: .3em 0 .5em; }
 .dia .balkentext { font-size: 11px; font-weight: 600; fill: #fff; pointer-events: none; }
 .dia .balkentext.aussen { fill: #37474f; }
 .dia .einheit { font-weight: 600; }

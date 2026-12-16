@@ -32,7 +32,7 @@
     // Ohne eigene rechte Achse wird die linke Skala rechts wiederholt (bei breiten Diagrammen), damit man die Werte auf beiden Seiten ablesen kann
     const B = Math.max(220, Math.round(opt.breite || 760)), H = opt.hoehe || 340, L = B < 420 ? 44 : 56;
     const rechtsEigen = opt.reihen.some(r => r.achse === 'rechts'), spiegeln = !rechtsEigen && B >= 500 && opt.spiegeln !== false;
-    const R = rechtsEigen || spiegeln ? 56 : 16, O = opt.einheit || opt.einheitRechts ? 24 : 14, U = 44 + 13 * Math.max(0, ...opt.kategorien.map(k => String(k).split('\n').length - 1));   // oben Platz für die Einheit
+    const R = rechtsEigen || spiegeln ? 56 : 16;
     const kat = opt.kategorien, n = kat.length;
     const breit = (B - L - R) / Math.max(n, 1);
     const reihen = opt.reihen.filter(r => r.werte && r.werte.some(v => v !== null && v !== undefined));
@@ -43,6 +43,10 @@
       const g = r.stapel ? gruppen.find(x => x.stapel === r.stapel) : null;
       if (g) g.reihen.push(r); else gruppen.push({ stapel: r.stapel, reihen: [r] });
     });
+    // Mehrere Säulen je Monat: jede Säule unter der Achse kurz beschriften (z. B. „Bezug“ / „Verw.“), wenn Platz ist
+    const saeulenText = opt.stapelText && gruppen.length > 1 && breit * 0.78 / gruppen.length >= 26;
+    const O = opt.einheit || opt.einheitRechts ? 24 : 14;   // oben Platz für die Einheit
+    const U = 44 + (saeulenText ? 14 : 0) + 13 * Math.max(0, ...kat.map(k => String(k).split('\n').length - 1));
 
     // Wertebereiche links/rechts
     let lmin = 0, lmax = 0, rmin = 0, rmax = 0;
@@ -82,12 +86,16 @@
     kat.forEach((k, i) => {
       if (i % jede) return;
       const zeilen = String(knapp ? String(k).charAt(0) : k).split('\n');
-      teile.push(`<text x="${L + breit * (i + 0.5)}" y="${H - U + 16}" class="achse" text-anchor="middle">${zeilen.map((z, zi) => `<tspan x="${L + breit * (i + 0.5)}" dy="${zi ? 13 : 0}">${esc(z)}</tspan>`).join('')}</text>`);
+      teile.push(`<text x="${L + breit * (i + 0.5)}" y="${H - U + 16 + (saeulenText ? 14 : 0)}" class="achse" text-anchor="middle">${zeilen.map((z, zi) => `<tspan x="${L + breit * (i + 0.5)}" dy="${zi ? 13 : 0}">${esc(z)}</tspan>`).join('')}</text>`);
     });
     const katText = k => String(k).replace(/\n/g, ' ');
 
     // Balken
     const gb = breit * 0.78 / Math.max(gruppen.length, 1);
+    if (saeulenText) gruppen.forEach((g, gi) => {
+      const t = opt.stapelText[g.stapel] || '';
+      for (let i = 0; i < n; i++) teile.push(`<text x="${(L + breit * i + breit * 0.11 + gb * gi + gb / 2).toFixed(1)}" y="${H - U + 14}" class="achse saeule" text-anchor="middle">${esc(t)}</text>`);
+    });
     gruppen.forEach((g, gi) => {
       for (let i = 0; i < n; i++) {
         let pos = 0, neg = 0;

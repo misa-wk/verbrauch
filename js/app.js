@@ -43,7 +43,7 @@
 
   let daten = null;          // geladener Datenbestand
   let ladeFehler = null;     // Fehler beim Laden (Anmeldung, keine Datei …)
-  const ui = { jahr: new Date().getFullYear(), diaArt: 'verlauf', diaZaehler: null, diaMonat: new Date().getMonth() + 1, vertragZ: 'strom', pvJahr: null, pvGruppe: 'erzeugung', pvZeit: 'monate', pvMonat: new Date().getMonth() + 1, pvAus: {} };
+  const ui = { jahr: new Date().getFullYear(), diaArt: 'verlauf', diaZaehler: null, diaMonat: new Date().getMonth() + 1, vertragZ: 'strom', pvJahr: null, pvGruppen: ['erzeugung'], pvZeit: 'monate', pvMonat: new Date().getMonth() + 1, pvAusL: [] };
 
   // ------------------------------------------------------------------ Meldungen
   let meldungZeit = null;
@@ -989,43 +989,69 @@
   }
 
   // ------------------------------------------------------------------ PV-Diagramme (wie Dash2)
+  // Farben genau wie im Excel-Dashboard 2 (Makro „Diagramme_Dashboard_2“, Konstanten lngPV, lngASP …)
+  const XF = {
+    pv: '#fbad11', ausSpeicher: '#4081d0', ausNetz: '#a7a7a7', autarkie: '#bd4643',
+    haus: '#f5750b', inSpeicher: '#1f4a7f', insNetz: '#7f7f7f',
+    wpVerbrauch: '#76ae2c', wpWaerme: '#ff0000',
+    zuhause: '#993300', ladesaeule: '#8f77ad', km: '#92d050',
+    kAnlage: '#c00000', kNetz: '#262626', kLS: '#643969',
+    eHaus: '#f5750b', eWP: '#76ae2c', eAuto: '#27c3bf', eEinsp: '#ffd85b', amortisierung: '#ff3300'
+  };
   function pvGruppen() {
     const e = E();
     const g = {
-      erzeugung: { titel: 'Strombezug', einheit: 'kWh', reihen: [['ausPV', 'aus PV', F.pv], ...(e.speicher ? [['ausSpeicher', 'aus Speicher', F.speicher]] : []), ['ausNetz', 'aus dem Netz', F.netz]], autarkie: true },
-      verbrauch: { titel: 'Verwendung', einheit: 'kWh', reihen: [['verbrauch', 'Verbrauch', F.haus], ...(e.speicher ? [['inSpeicher', 'in Speicher', F.inSpeicher]] : []), ['insNetz', 'ins Netz', F.insNetz]], autarkie: true }
+      erzeugung: { titel: 'Strombezug', kurz: 'Bezug', einheit: 'kWh', reihen: [['ausPV', 'aus PV', XF.pv], ...(e.speicher ? [['ausSpeicher', 'aus Speicher', XF.ausSpeicher]] : []), ['ausNetz', 'aus dem Netz', XF.ausNetz]], autarkie: true },
+      verbrauch: { titel: 'Verwendung', kurz: 'Verw.', einheit: 'kWh', reihen: [['verbrauch', 'Verbrauch', XF.haus], ...(e.speicher ? [['inSpeicher', 'in Speicher', XF.inSpeicher]] : []), ['insNetz', 'ins Netz', XF.insNetz]], autarkie: true }
     };
-    if (e.waermepumpe) g.wp = { titel: 'Wärmepumpe', einheit: 'kWh', reihen: [['wpVerbrauch', 'Verbrauch WP', F.wp], ['wpWaerme', 'erzeugte Wärme', F.waerme]], nebeneinander: true };
-    if (e.eauto) g.auto = { titel: 'Auto', einheit: 'kWh', reihen: [['autoZuhause', 'zu Hause', F.zuhause], ['autoLadesaeule', 'Ladesäule', F.ladesaeule]], km: true };
-    g.kosten = { titel: 'Kosten', einheit: '€', reihen: [['kostenNetz', 'Netzbezug', F.kNetz], ...(e.eauto ? [['kostenLadesaeule', 'Ladesäule', F.kLS]] : []), ['kostenAnlage', 'Anlage', F.anlage]] };
-    g.ergebnis = { titel: 'Einsparung', einheit: '€', reihen: [['r.eHaus', 'Haus', F.haus], ...(e.waermepumpe ? [['r.eWP', 'Wärmepumpe', F.wp]] : []), ...(e.eauto ? [['r.eAuto', 'Auto', F.zuhause]] : []), ['r.eEinsp', 'Einspeisevergütung', F.einsp]], ergebnis: true };
+    if (e.waermepumpe) g.wp = { titel: 'Wärmepumpe', kurz: 'WP', einheit: 'kWh', reihen: [['wpVerbrauch', 'Verbrauch WP', XF.wpVerbrauch], ['wpWaerme', 'erzeugte Wärme', XF.wpWaerme]], nebeneinander: true };
+    if (e.eauto) g.auto = { titel: 'Auto', kurz: 'Auto', einheit: 'kWh', reihen: [['autoZuhause', 'Auto zu Hause', XF.zuhause], ['autoLadesaeule', 'Auto Ladesäule', XF.ladesaeule]], km: true };
+    g.kosten = { titel: 'Kosten', kurz: 'Kosten', einheit: '€', reihen: [['kostenNetz', 'Kosten Netzbezug', XF.kNetz], ...(e.eauto ? [['kostenLadesaeule', 'Kosten Ladesäule', XF.kLS]] : []), ['kostenAnlage', 'Kosten Anlage', XF.kAnlage]] };
+    g.ergebnis = { titel: 'Einsparung', kurz: 'Einsp.', einheit: '€', reihen: [['r.eHaus', 'Ergebnis Haus', XF.eHaus], ...(e.waermepumpe ? [['r.eWP', 'Ergebnis Wärmepumpe', XF.eWP]] : []), ...(e.eauto ? [['r.eAuto', 'Ergebnis Auto', XF.eAuto]] : []), ['r.eEinsp', 'Einspeisevergütung', XF.eEinsp]], ergebnis: true };
     return g;
   }
   function ansichtPVDia() {
     const v = R.pvVerlauf(daten);
     const gs = pvGruppen();
-    if (!gs[ui.pvGruppe]) ui.pvGruppe = 'erzeugung';
-    const g = gs[ui.pvGruppe];
+    // Mehrere Bereiche gleicher Einheit lassen sich zusammen zeigen (wie im Excel-Dashboard): je Bereich eine eigene Säule pro Monat
+    ui.pvGruppen = (ui.pvGruppen || ['erzeugung']).filter(k => gs[k]);
+    if (!ui.pvGruppen.length) ui.pvGruppen = ['erzeugung'];
+    const gew = ui.pvGruppen.map(k => ({ k, ...gs[k] }));
+    const einheit = gew[0].einheit;
     const js = [...new Set(v.map(x => x.j))];
     if (!ui.pvJahr || !js.includes(ui.pvJahr)) ui.pvJahr = js[js.length - 1];
-    const aus = ui.pvAus[ui.pvGruppe] = ui.pvAus[ui.pvGruppe] || [];
+    const aus = ui.pvAusL = ui.pvAusL || [];
+    const mitAutarkie = gew.some(g => g.autarkie), mitKm = gew.some(g => g.km), mitErgebnis = gew.some(g => g.ergebnis);
+    const kmAn = mitKm && !aus.includes('km'), autarkieAn = mitAutarkie && !aus.includes('autarkie') && !kmAn;   // rechts nur eine Achse
+    const chip = (f, t, farbe, an, sperre) => `<label class="chip${sperre ? ' gesperrt' : ''}" style="--farbe:${farbe}" ${sperre ? `title="${sperre}"` : ''}><input type="checkbox" value="${f}" ${an ? 'checked' : ''} ${sperre ? 'disabled' : ''}> ${t}</label>`;
     inhalt.innerHTML = `<section>
       <h1>PV-Diagramme</h1>
-      <div class="umschalter">${Object.entries(gs).map(([k, x]) => `<button data-g="${k}" class="${k === ui.pvGruppe ? 'an' : ''}">${x.titel}</button>`).join('')}</div>
+      <div class="umschalter mehrfach">${Object.entries(gs).map(([k, x]) => `<button data-g="${k}" class="${ui.pvGruppen.includes(k) ? 'an' : ''}" title="${x.einheit === einheit ? 'Klick: Bereich hinzufügen oder entfernen' : 'Klick: zu diesem Bereich wechseln (andere Einheit)'}">${x.titel}</button>`).join('')}</div>
+      <p class="hinweis-klein">Mehrere Bereiche mit gleicher Einheit (kWh oder €) lassen sich zusammen anzeigen: einfach weitere anklicken.</p>
       <div class="steuerung">
-        <div class="chips">${g.reihen.map(([f, t, farbe]) => `<label class="chip" style="--farbe:${farbe}"><input type="checkbox" value="${f}" ${aus.includes(f) ? '' : 'checked'}> ${t}</label>`).join('')}
-          ${g.autarkie ? `<label class="chip" style="--farbe:${F.autarkie}"><input type="checkbox" value="autarkie" ${aus.includes('autarkie') ? '' : 'checked'}> Autarkie</label>` : ''}
-          ${g.km ? `<label class="chip" style="--farbe:${F.km}"><input type="checkbox" value="km" ${aus.includes('km') ? '' : 'checked'}> Kilometer</label>` : ''}
-          ${g.ergebnis ? `<label class="chip" style="--farbe:${F.ergebnis}"><input type="checkbox" value="ergebnis" ${aus.includes('ergebnis') ? '' : 'checked'}> Ergebnis/Amortisation</label>` : ''}</div>
+        <div class="chips">${gew.map(g => g.reihen.map(([f, t, farbe]) => chip(f, t, farbe, !aus.includes(f))).join('')).join('')}
+          ${mitAutarkie ? chip('autarkie', 'Autarkie', XF.autarkie, autarkieAn, kmAn ? 'Bei eingeschalteter Kilometerlinie ist die rechte Achse belegt.' : '') : ''}
+          ${mitKm ? chip('km', 'Kilometer', XF.km, kmAn) : ''}
+          ${mitErgebnis ? chip('ergebnis', 'Amortisierung', XF.amortisierung, !aus.includes('ergebnis')) : ''}</div>
         <div class="umschalter klein">${[['monate', 'Monate eines Jahres'], ['jahre', 'Alle Jahre'], ['vergleich', 'Monatsvergleich']].map(([k, t]) => `<button data-z="${k}" class="${k === ui.pvZeit ? 'an' : ''}">${t}</button>`).join('')}</div>
         ${ui.pvZeit === 'monate' ? `<label class="feld inline">Jahr ${jahresAuswahl('pdJahr', ui.pvJahr, js)}</label>` : ''}
         ${ui.pvZeit === 'vergleich' ? `<label class="feld inline">Monat <select id="pdMonat">${R.MONATE.map((m, i) => `<option value="${i + 1}" ${i + 1 === ui.pvMonat ? 'selected' : ''}>${m}</option>`).join('')}</select></label>` : ''}
       </div>
       <div class="dia-box gross" id="pdDia"></div>
     </section>`;
-    inhalt.querySelectorAll('[data-g]').forEach(b => { b.onclick = () => { ui.pvGruppe = b.dataset.g; ansichtPVDia(); }; });
+    inhalt.querySelectorAll('[data-g]').forEach(b => { b.onclick = () => {
+      const k = b.dataset.g;
+      if (gs[k].einheit !== einheit) ui.pvGruppen = [k];                                   // andere Einheit: wechseln
+      else if (ui.pvGruppen.includes(k)) { if (ui.pvGruppen.length > 1) ui.pvGruppen = ui.pvGruppen.filter(x => x !== k); }
+      else ui.pvGruppen = Object.keys(gs).filter(x => x === k || ui.pvGruppen.includes(x));   // Reihenfolge wie die Knöpfe
+      ansichtPVDia();
+    }; });
     inhalt.querySelectorAll('[data-z]').forEach(b => { b.onclick = () => { ui.pvZeit = b.dataset.z; ansichtPVDia(); }; });
-    inhalt.querySelectorAll('.chip input').forEach(c => { c.onchange = () => { ui.pvAus[ui.pvGruppe] = [...inhalt.querySelectorAll('.chip input:not(:checked)')].map(x => x.value); ansichtPVDia(); }; });
+    inhalt.querySelectorAll('.chip input').forEach(c => { c.onchange = () => {
+      ui.pvAusL = ui.pvAusL.filter(x => x !== c.value);
+      if (!c.checked) ui.pvAusL.push(c.value);
+      ansichtPVDia();
+    }; });
     if ($('#pdJahr')) $('#pdJahr').onchange = ev => { ui.pvJahr = Number(ev.target.value); ansichtPVDia(); };
     if ($('#pdMonat')) $('#pdMonat').onchange = ev => { ui.pvMonat = Number(ev.target.value); ansichtPVDia(); };
 
@@ -1042,20 +1068,26 @@
       titelZeit = `für ${R.MONATE[ui.pvMonat - 1]}`;
     }
     const w = (p, f) => !p.e ? null : f.startsWith('r.') ? p.r[f.slice(2)] : p.e[f];
-    const reihen = g.reihen.filter(([f]) => !aus.includes(f)).map(([f, t, farbe]) => ({
-      name: t, farbe, werte: punkte.map(p => w(p, f)), stapel: g.nebeneinander ? undefined : 'a', einheit: g.einheit, nk: g.einheit === '€' ? 2 : 0
+    // je Bereich ein eigener Stapel (Wärmepumpe: Balken nebeneinander); stapelText beschriftet die Säulen unter der Achse
+    const reihen = [], stapelText = {};
+    gew.forEach(g => g.reihen.filter(([f]) => !aus.includes(f)).forEach(([f, t, farbe]) => {
+      const st = g.nebeneinander ? g.k + ':' + f : g.k;
+      stapelText[st] = g.kurz;
+      reihen.push({ name: t, farbe, werte: punkte.map(p => w(p, f)), stapel: st, einheit, nk: einheit === '€' ? 2 : 0 });
     }));
-    if (g.autarkie && !aus.includes('autarkie')) reihen.push({ name: 'Autarkie (%, Linie, Achse rechts)', typ: 'linie', achse: 'rechts', prozent: true, farbe: F.autarkie, werte: punkte.map(p => p.e ? p.r.autarkie : null) });
-    if (g.km && !aus.includes('km')) reihen.push({ name: 'gefahrene km (Linie, Achse rechts)', typ: 'linie', achse: 'rechts', farbe: F.km, einheit: 'km', werte: punkte.map(p => p.e ? p.r.gefKm : null) });
-    if (g.ergebnis && !aus.includes('ergebnis') && ui.pvZeit !== 'vergleich') reihen.push({ name: 'Ergebnis kumuliert: Einsparung − Anlage (€, Linie, Achse rechts)', typ: 'linie', achse: 'rechts', farbe: F.ergebnis, einheit: '€', werte: punkte.map(p => p.e ? p.ergebnis : null) });
+    if (autarkieAn) reihen.push({ name: 'Autarkie (%, Linie, Achse rechts)', typ: 'linie', achse: 'rechts', prozent: true, farbe: XF.autarkie, werte: punkte.map(p => p.e ? p.r.autarkie : null) });
+    if (kmAn) reihen.push({ name: 'gefahrene km (Linie, Achse rechts)', typ: 'linie', achse: 'rechts', farbe: XF.km, einheit: 'km', werte: punkte.map(p => p.e ? p.r.gefKm : null) });
+    const ergebnisAn = mitErgebnis && !aus.includes('ergebnis') && ui.pvZeit !== 'vergleich';
+    if (ergebnisAn) reihen.push({ name: 'Amortisierung: Einsparung − Anlage kumuliert (€, Linie, Achse rechts)', typ: 'linie', achse: 'rechts', farbe: XF.amortisierung, einheit: '€', werte: punkte.map(p => p.e ? p.ergebnis : null) });
+    const g = { titel: gew.map(x => x.titel).join(' und '), ergebnis: ergebnisAn, autarkie: autarkieAn, km: kmAn };
     // Diagramm in echter Pixelgröße zeichnen und so hoch machen, dass es ohne Scrollen ins Fenster passt
     const box = $('#pdDia');
     const malen = hoehe => {
       const cs = getComputedStyle(box);
       D.balken(box, {
-        titel: `${g.titel} ${titelZeit}`, kategorien: punkte.map(p => p.name), einheit: g.einheit, hoehe,
+        titel: `${g.titel} ${titelZeit}`, kategorien: punkte.map(p => p.name), einheit, hoehe, stapelText,
         breite: box.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight),
-        quelle: g.ergebnis ? 'erfasste PV-Monatswerte, gerechnet mit den Referenzwerten des Jahres' : 'erfasste PV-Monatswerte (Photovoltaik → Monat erfassen)',
+        quelle: mitErgebnis ? 'erfasste PV-Monatswerte, gerechnet mit den Referenzwerten des Jahres' : 'erfasste PV-Monatswerte (Photovoltaik → Monat erfassen)',
         einheitRechts: g.autarkie ? 'Autarkie' : g.km ? 'km' : g.ergebnis ? '€' : '', prozentRechts: !!g.autarkie, reihen
       });
     };

@@ -128,6 +128,26 @@
   }
   const schreiben = (p, text, kopf) => graph(pfad(p) + ':/content', { method: 'PUT', body: text, headers: { 'Content-Type': 'application/json', ...kopf } });
 
+  // ---------- Sicherungen: die 10 neuesten bleiben, ältere werden gelöscht (OneDrive-Papierkorb) ----------
+  const SICHERUNG = 'verbrauch-daten_', ANZAHL_SICHERUNGEN = 10;
+  const zeitstempel = () => { const d = new Date(), z = n => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}_${z(d.getHours())}-${z(d.getMinutes())}-${z(d.getSeconds())}`; };
+  async function sicherungenListe() {
+    const namen = [];
+    let adresse = pfad('sicherungen') + ':/children?$select=name&$top=200';
+    while (adresse) {
+      const r = await graph(adresse);
+      if (r.status === 404) return [];
+      const j = await pruefen(r, 'Die Sicherungen konnten nicht gelesen werden').json();
+      j.value.forEach(e => namen.push(e.name));
+      adresse = j['@odata.nextLink'] || null;
+    }
+    return namen.filter(n => n.startsWith(SICHERUNG) && n.endsWith('.json')).sort().reverse();   // neueste zuerst
+  }
+  async function aufraeumen() {
+    for (const n of (await sicherungenListe()).slice(ANZAHL_SICHERUNGEN)) await graph(pfad('sicherungen/' + n), { method: 'DELETE' });
+  }
+
   let stand = null, geladenerText = null;
 
   global.OneDrive = {
@@ -152,10 +172,10 @@
       const e = await eintrag(DATEI);
       if (stand === 'neu' && e) throw fehler('KonfliktFehler', 'Ein anderes Gerät hat inzwischen gespeichert.');
       if (stand !== 'neu' && (!stand || !e || e.cTag !== stand)) throw fehler('KonfliktFehler', 'Ein anderes Gerät hat inzwischen gespeichert.');
-      if (geladenerText) {   // erste Speicherung heute: bisherige Fassung sichern
-        const sicherung = `sicherungen/verbrauch-daten_${new Date().toISOString().slice(0, 10)}.json`;
-        if (!(await eintrag(sicherung))) pruefen(await schreiben(sicherung, geladenerText), 'Die Tagessicherung konnte nicht angelegt werden');
+      if (geladenerText) {   // erste Speicherung nach dem Öffnen: bisherige Fassung sichern (wie die Backup-Dateien der Excel-Tabelle)
+        pruefen(await schreiben(`sicherungen/${SICHERUNG}${zeitstempel()}.json`, geladenerText), 'Die Sicherung konnte nicht angelegt werden');
         geladenerText = null;
+        try { await aufraeumen(); } catch (x) { /* Aufräumen darf das Speichern nicht verhindern */ }
       }
       const r = await schreiben(DATEI, text, e ? { 'If-Match': e.eTag } : {});
       if (r.status === 412 || r.status === 409) throw fehler('KonfliktFehler', 'Ein anderes Gerät hat inzwischen gespeichert.');
