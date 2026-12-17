@@ -44,6 +44,18 @@
   let daten = null;          // geladener Datenbestand
   let ladeFehler = null;     // Fehler beim Laden (Anmeldung, keine Datei …)
   const ui = { jahr: new Date().getFullYear(), diaArt: 'verlauf', diaZaehler: null, diaMonat: new Date().getMonth() + 1, vertragZ: 'strom', pvJahr: null, pvGruppen: ['erzeugung'], pvZeit: 'monate', pvMonat: new Date().getMonth() + 1, pvAusL: [] };
+  // PV-Diagramme: zuletzt gewählte Bereiche, Häkchen, Zeitraum und Vergleichsmonat merken (je Gerät; das Jahr startet immer beim neuesten)
+  const PVDIA_MERKEN = 'verbrauch.pvDiagramme';
+  try {
+    const m = JSON.parse(localStorage.getItem(PVDIA_MERKEN) || 'null');
+    if (m) {
+      if (Array.isArray(m.gruppen) && m.gruppen.length) ui.pvGruppen = m.gruppen;
+      if (Array.isArray(m.aus)) ui.pvAusL = m.aus;
+      if (['monate', 'jahre', 'vergleich'].includes(m.zeit)) ui.pvZeit = m.zeit;
+      if (m.monat >= 1 && m.monat <= 12) ui.pvMonat = m.monat;
+    }
+  } catch (e) { /* ungültig: Vorgaben */ }
+  const pvDiaMerken = () => { try { localStorage.setItem(PVDIA_MERKEN, JSON.stringify({ gruppen: ui.pvGruppen, aus: ui.pvAusL, zeit: ui.pvZeit, monat: ui.pvMonat })); } catch (e) { /* voll/gesperrt */ } };
 
   // ------------------------------------------------------------------ Meldungen
   let meldungZeit = null;
@@ -1295,6 +1307,7 @@
     const ergebnisAn = mitErgebnis && !aus.includes('ergebnis') && ui.pvZeit !== 'vergleich';
     // Dieselpreis (€/l) als Linie im Kosten-Diagramm wie in Excel; teilt sich die rechte Achse nicht mit der Amortisierung
     const mitDiesel = ui.pvGruppen.includes('kosten') && !!E().eauto, dieselAn = mitDiesel && !aus.includes('diesel') && !ergebnisAn;
+    pvDiaMerken();
     const chip = (f, t, farbe, an, sperre) => `<label class="chip${sperre ? ' gesperrt' : ''}" style="--farbe:${farbe}" ${sperre ? `title="${sperre}"` : ''}><input type="checkbox" value="${f}" ${an ? 'checked' : ''} ${sperre ? 'disabled' : ''}> ${t}</label>`;
     inhalt.innerHTML = `<section>
       <h1>PV-Diagramme</h1>
