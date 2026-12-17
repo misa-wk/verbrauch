@@ -160,6 +160,7 @@
   document.addEventListener('visibilitychange', async () => {
     if (document.visibilityState !== 'visible' || !daten) return;
     try { if (await S.neuerStand()) { melden('Neuere Daten von einem anderen Gerät – wird aktualisiert.'); await laden(); } } catch (e) { /* offline */ }
+    senecAutomatisch();
   });
 
   // ------------------------------------------------------------------ Navigation
@@ -172,7 +173,7 @@
     sel.hidden = l.length < 2;
     sel.innerHTML = l.map(p => `<option value="${esc(p.id)}" ${p.id === S.aktivId() ? 'selected' : ''}>${esc(p.name)}</option>`).join('');
   }
-  $('#profilWahl').addEventListener('change', ev => { S.aktivieren(ev.target.value); laden(); });
+  $('#profilWahl').addEventListener('change', async ev => { S.aktivieren(ev.target.value); senecOffen = 0; await laden(); senecAutomatisch(); });
   window.addEventListener('hashchange', zeigen);
   // Start vom Desktop (lokaler Server): Lebenszeichen, damit sich der Server nach dem Schließen beendet
   if (location.hostname === 'localhost' && location.port === '8773') {
@@ -190,6 +191,7 @@
     if (!daten) return ansichtNichtGeladen();
     const f = { start: ansichtStart, ablesen: ansichtAblesen, staende: ansichtStaende, diagramme: ansichtDiagramme, vertraege: ansichtVertraege, pv: ansichtPV, pvmonat: ansichtPVMonat, referenz: ansichtReferenz, senec: ansichtSenec, pvdia: ansichtPVDia, einstellungen: ansichtEinstellungen }[a] || ansichtStart;
     f();
+    senecHinweis();
     window.scrollTo(0, 0);
   }
   function param(n) { return new URLSearchParams(location.hash.split('?')[1] || '').get(n); }
@@ -1030,6 +1032,73 @@
   // Das Abruf-Programm (werkzeuge\SENEC abrufen.cmd) legt senec-monate.json in den OneDrive-App-Ordner.
   // Leere Monate werden vorgeschlagen, abweichende Monate zeigt die Tabelle mit alt → neu; übernommen wird nur, was angehakt ist.
   const SENEC_FELDER = [['ausPV', 'aus PV'], ['ausSpeicher', 'aus Speicher', 'speicher'], ['ausNetz', 'aus Netz'], ['verbrauch', 'Verbrauch'], ['inSpeicher', 'in Speicher', 'speicher'], ['insNetz', 'ins Netz']];
+  let senecOffen = 0;   // abweichende, noch nicht entschiedene Monate (für den Hinweis auf Start- und PV-Seite)
+
+  /** SENEC-Datei mit dem Datenbestand vergleichen: neue, abweichende (offen / früher abgelehnt) und gleiche Monate */
+  function senecAuswerten(datei) {
+    const felder = SENEC_FELDER.filter(f => !f[2] || E()[f[2]]);
+    const gleich = (a, b) => a !== undefined && a !== null && Math.abs(a - b) <= 0.5;
+    const abgelehnt = (daten.senec && daten.senec.abgelehnt) || {};
+    const kennung = s => felder.map(([f]) => s[f] === undefined ? '' : s[f]).join('|');
+    const zeilen = Object.entries(datei.inhalt.monate).sort(([a], [b]) => a < b ? -1 : 1).map(([k, s]) => {
+      const alt = daten.pv[k] || {};
+      const leer = felder.every(([f]) => alt[f] === undefined || alt[f] === null);
+      let art = leer ? 'neu' : felder.every(([f]) => s[f] === undefined || gleich(alt[f], s[f])) ? 'gleich' : 'abweichend';
+      if (art === 'abweichend' && abgelehnt[k] === kennung(s)) art = 'abgelehnt';
+      return { k, s, alt, art, kennung: kennung(s) };
+    });
+    // Wallbox-Verbrauch laut SENEC: nur für den Vergleich mit dem eigenen Wallbox-Zähler gespeichert, nie in die Berechnung übernommen
+    const wbDatei = Object.fromEntries(Object.entries(datei.inhalt.monate).filter(([, s]) => s.wallbox !== undefined).map(([k, s]) => [k, s.wallbox]));
+    const wbAlt = (daten.senec && daten.senec.wallbox) || {};
+    const wbNeu = Object.keys(wbDatei).filter(k => wbAlt[k] !== wbDatei[k]).length;
+    const nach = a => zeilen.filter(z => z.art === a);
+    return { felder, gleich, zeilen, neu: nach('neu'), abw: nach('abweichend'), abgel: nach('abgelehnt'), gl: nach('gleich'), wbDatei, wbAlt, wbNeu };
+  }
+
+  /** Gewählte Monate übernehmen (Preise neuer Monate aus dem Vormonat, Netzkosten neu, wenn nicht von Hand) */
+  function senecEintragen(a, wahl) {
+    if (a.wbNeu) daten.senec = { ...(daten.senec || {}), wallbox: { ...a.wbAlt, ...a.wbDatei } };
+    wahl.slice().sort().forEach(k => {
+      const z = a.zeilen.find(y => y.k === k), alt = daten.pv[k] || {};
+      const vorher = Object.keys(daten.pv).filter(x => x < k).sort().pop(), v = vorher ? daten.pv[vorher] : {};
+      const vorgabe = daten.pv[k] ? {} : Object.fromEntries(['arbeitspreis', 'grundpreis', 'einspeiseCent', 'dieselVerbrauch', 'altHeizPreis', 'wirkungsgrad'].filter(f => v[f] !== undefined).map(f => [f, v[f]]));
+      const formelAlt = alt.ausNetz !== undefined && alt.arbeitspreis !== undefined && alt.grundpreis !== undefined ? Math.round((alt.ausNetz * alt.arbeitspreis + alt.grundpreis) * 100) / 100 : null;
+      const haendisch = !!alt.netzkostenHaendisch || (alt.kostenNetz !== undefined && formelAlt !== null && Math.abs(formelAlt - alt.kostenNetz) > 0.011);
+      const x = { ...vorgabe, ...alt };
+      a.felder.forEach(([f]) => { if (z.s[f] !== undefined) x[f] = z.s[f]; });
+      if (!haendisch && x.ausNetz !== undefined && x.arbeitspreis !== undefined && x.grundpreis !== undefined) x.kostenNetz = Math.round((x.ausNetz * x.arbeitspreis + x.grundpreis) * 100) / 100;
+      daten.pv[k] = x;
+      if (daten.senec && daten.senec.abgelehnt) delete daten.senec.abgelehnt[k];
+    });
+  }
+
+  /**
+   * Automatisch beim Laden (und kurz danach noch ein paar Mal, bis OneDrive den frischen Abruf hochgeladen hat):
+   * neue Monate und Wallbox-Werte still übernehmen, für abweichende Monate nur einen Hinweis zeigen.
+   */
+  let senecLaeuft = false;
+  async function senecAutomatisch() {
+    if (senecLaeuft || !daten || !E().pv || !S.aktiv() || S.aktiv().quelle !== 'onedrive' || !window.OneDrive || ansicht() === 'senec') return;
+    senecLaeuft = true;
+    try {
+      const datei = await window.OneDrive.dateiLesen('senec-monate.json');
+      if (!daten || !datei || !datei.inhalt || !datei.inhalt.monate) return;
+      const a = senecAuswerten(datei);
+      const vorher = senecOffen;
+      senecOffen = a.abw.length;
+      if (a.neu.length || a.wbNeu) {
+        senecEintragen(a, a.neu.map(z => z.k));
+        const t = a.neu.length ? 'SENEC: ' + (a.neu.length === 1 ? monatText(a.neu[0].k) : a.neu.length + ' Monate') + ' übernommen.' : 'SENEC: Wallbox-Werte aktualisiert.';
+        if (await speichern(t) && ['start', 'pv'].includes(ansicht())) zeigen();
+      } else if (vorher !== senecOffen && ['start', 'pv'].includes(ansicht())) zeigen();
+    } catch (e) { /* offline oder keine Datei – egal */ }
+    finally { senecLaeuft = false; }
+  }
+  function senecHinweis() {
+    if (!senecOffen || !['start', 'pv'].includes(ansicht())) return;
+    inhalt.insertAdjacentHTML('afterbegin', `<p class="senec-hinweis">SENEC liefert für ${senecOffen === 1 ? 'einen Monat' : senecOffen + ' Monate'} andere Werte als eingetragen. <a href="#senec">Ansehen und entscheiden</a></p>`);
+  }
+
   async function ansichtSenec() {
     inhalt.innerHTML = '<section><h1>SENEC-Werte übernehmen</h1><p class="hinweis">Wird geladen …</p></section>';
     const anleitung = `<p>So kommen die Werte hierher: am PC im Ordner <b>Verbrauch-App\\werkzeuge</b> auf <b>„SENEC abrufen“</b> doppelklicken.
@@ -1044,23 +1113,15 @@
     if (!datei || !datei.inhalt || !datei.inhalt.monate) {
       inhalt.innerHTML = `<section class="mittel"><h1>SENEC-Werte übernehmen</h1><p>Noch keine SENEC-Werte im OneDrive gefunden.</p>${anleitung}<a class="knopf" href="#pv">Zurück</a></section>`; return;
     }
-    const felder = SENEC_FELDER.filter(f => !f[2] || E()[f[2]]);
-    const gleich = (a, b) => a !== undefined && a !== null && Math.abs(a - b) <= 0.5;
-    const zeilen = Object.entries(datei.inhalt.monate).sort(([a], [b]) => a < b ? -1 : 1).map(([k, s]) => {
-      const alt = daten.pv[k] || {};
-      const leer = felder.every(([f]) => alt[f] === undefined || alt[f] === null);
-      const art = leer ? 'neu' : felder.every(([f]) => s[f] === undefined || gleich(alt[f], s[f])) ? 'gleich' : 'abweichend';
-      return { k, s, alt, art };
-    });
-    const neu = zeilen.filter(z => z.art === 'neu'), abw = zeilen.filter(z => z.art === 'abweichend'), gl = zeilen.filter(z => z.art === 'gleich');
-    // Wallbox-Verbrauch laut SENEC: nur für den Vergleich mit dem eigenen Wallbox-Zähler gespeichert, nie in die Berechnung übernommen
-    const wbDatei = Object.fromEntries(Object.entries(datei.inhalt.monate).filter(([, s]) => s.wallbox !== undefined).map(([k, s]) => [k, s.wallbox]));
-    const wbAlt = (daten.senec && daten.senec.wallbox) || {};
-    const wbNeu = Object.keys(wbDatei).filter(k => wbAlt[k] !== wbDatei[k]).length;
+    const a = senecAuswerten(datei);
+    const alleZeigen = param('alle') === '1';
+    const { felder, gleich, zeilen, neu, gl, wbNeu } = a;
+    const abw = alleZeigen ? a.abw.concat(a.abgel).sort((x, y) => x.k < y.k ? -1 : 1) : a.abw;
+    senecOffen = a.abw.length;
     const zelle = (z, f) => {
       const n = z.s[f];
       if (n === undefined) return '<td class="zahl">–</td>';
-      if (z.art === 'abweichend' && !gleich(z.alt[f], n)) return `<td class="zahl abw"><s>${z.alt[f] === undefined ? '–' : fmt(z.alt[f], 1)}</s><br><b>${fmt(n, 1)}</b></td>`;
+      if (z.art !== 'neu' && z.art !== 'gleich' && !gleich(z.alt[f], n)) return `<td class="zahl abw"><s>${z.alt[f] === undefined ? '–' : fmt(z.alt[f], 1)}</s><br><b>${fmt(n, 1)}</b></td>`;
       return `<td class="zahl">${fmt(n, 1)}</td>`;
     };
     const tabelle = (liste, an) => `<div class="tabellenrahmen"><table class="tabelle"><thead><tr><th></th><th>Monat</th>${felder.map(([, t]) => `<th class="zahl">${t}</th>`).join('')}</tr></thead>
@@ -1070,8 +1131,10 @@
       <div class="kopfzeile"><h1>SENEC-Werte übernehmen</h1><div class="knopfreihe"><a class="knopf" href="#pv">Zurück</a></div></div>
       <p class="hinweis">Abgerufen ${abgerufen} · ${zeilen.length} Monate von SENEC · Werte in kWh. Übernommen werden nur angehakte Monate; alle anderen Angaben des Monats (Preise, Auto, Kosten …) bleiben erhalten, die Netzkosten werden wie beim Erfassen neu berechnet, sofern sie nicht von Hand eingetragen sind.</p>
       ${neu.length ? `<h2>Neue Monate (${neu.length})</h2><p class="hinweis">Noch nicht erfasst – zum Übernehmen vorgeschlagen.</p>${tabelle(neu, true)}` : ''}
-      ${abw.length ? `<h2>Abweichende Monate (${abw.length})</h2><p class="hinweis">Durchgestrichen dein bisheriger Wert, darunter fett der SENEC-Wert. Anhaken, was ersetzt werden soll.</p>
+      ${abw.length ? `<h2>Abweichende Monate (${abw.length})</h2><p class="hinweis">Durchgestrichen dein bisheriger Wert, darunter fett der SENEC-Wert. Anhaken, was ersetzt werden soll.
+        Was du nicht anhakst, behält deinen Wert und wird nicht wieder vorgelegt – erst, wenn SENEC für den Monat einmal andere Zahlen liefert.</p>
         <div class="knopfreihe"><button class="knopf" id="snAlle">Alle abweichenden anhaken</button></div>${tabelle(abw, false)}` : ''}
+      ${a.abgel.length && !alleZeigen ? `<p class="hinweis">${a.abgel.length === 1 ? 'Einen abweichenden Monat hast' : a.abgel.length + ' abweichende Monate hast'} du schon einmal abgelehnt (${a.abgel.map(z => monatText(z.k)).join(', ')}) – ${a.abgel.length === 1 ? 'er wird' : 'sie werden'} nicht mehr angezeigt. <a href="#senec?alle=1">Trotzdem anzeigen</a></p>` : ''}
       ${gl.length ? `<p class="hinweis">${gl.length === 1 ? '1 Monat stimmt' : gl.length + ' Monate stimmen'} bereits überein (Abweichung höchstens 0,5 kWh) und werden nicht angezeigt.</p>` : ''}
       ${wbNeu ? `<p class="hinweis">Dazu ${wbNeu} Monatswert${wbNeu === 1 ? '' : 'e'} der SENEC-Wallbox – sie werden nur für den Vergleich mit deinem Wallbox-Zähler gespeichert (Photovoltaik → „Wallbox: Zähler und SENEC“), gerechnet wird weiter mit deinem Zählerwert.</p>` : ''}
       ${neu.length || abw.length ? '<div class="knopfreihe"><button class="knopf haupt gross" id="snUebernehmen">Angehakte Monate übernehmen</button></div>'
@@ -1079,27 +1142,19 @@
         : '<p><b>Alles ist bereits auf dem Stand von SENEC.</b></p>'}
       ${anleitung}
     </section>`;
-    const zaehlen = () => { const b = $('#snUebernehmen'); if (b && (neu.length || abw.length)) b.textContent = `Angehakte Monate übernehmen (${inhalt.querySelectorAll('[data-sm]:checked').length})`; };
+    const zaehlen = () => { const b = $('#snUebernehmen'); if (b && (neu.length || abw.length)) { const n = inhalt.querySelectorAll('[data-sm]:checked').length; b.textContent = n ? `Angehakte Monate übernehmen (${n})` : 'Nichts übernehmen – meine Werte behalten'; } };
     inhalt.querySelectorAll('[data-sm]').forEach(c => { c.onchange = zaehlen; });
     zaehlen();
     if ($('#snAlle')) $('#snAlle').onclick = () => { abw.forEach(z => { inhalt.querySelector(`[data-sm="${z.k}"]`).checked = true; }); zaehlen(); };
     if ($('#snUebernehmen')) $('#snUebernehmen').onclick = async () => {
       const wahl = [...inhalt.querySelectorAll('[data-sm]:checked')].map(c => c.dataset.sm).sort();
-      if (!wahl.length && !wbNeu) return melden('Bitte mindestens einen Monat anhaken.', 'fehler');
-      if (wbNeu) daten.senec = { ...(daten.senec || {}), wallbox: { ...wbAlt, ...wbDatei } };
-      wahl.forEach(k => {
-        const z = zeilen.find(y => y.k === k), alt = daten.pv[k] || {};
-        // neuer Monat: Preise usw. wie beim Erfassen aus dem letzten Monat davor vorbelegen
-        const vorher = Object.keys(daten.pv).filter(x => x < k).sort().pop(), v = vorher ? daten.pv[vorher] : {};
-        const vorgabe = daten.pv[k] ? {} : Object.fromEntries(['arbeitspreis', 'grundpreis', 'einspeiseCent', 'dieselVerbrauch', 'altHeizPreis', 'wirkungsgrad'].filter(f => v[f] !== undefined).map(f => [f, v[f]]));
-        const formelAlt = alt.ausNetz !== undefined && alt.arbeitspreis !== undefined && alt.grundpreis !== undefined ? Math.round((alt.ausNetz * alt.arbeitspreis + alt.grundpreis) * 100) / 100 : null;
-        const haendisch = !!alt.netzkostenHaendisch || (alt.kostenNetz !== undefined && formelAlt !== null && Math.abs(formelAlt - alt.kostenNetz) > 0.011);
-        const x = { ...vorgabe, ...alt };
-        felder.forEach(([f]) => { if (z.s[f] !== undefined) x[f] = z.s[f]; });
-        if (!haendisch && x.ausNetz !== undefined && x.arbeitspreis !== undefined && x.grundpreis !== undefined) x.kostenNetz = Math.round((x.ausNetz * x.arbeitspreis + x.grundpreis) * 100) / 100;
-        daten.pv[k] = x;
-      });
-      const text = wahl.length ? `${wahl.length} Monat${wahl.length === 1 ? '' : 'e'} von SENEC übernommen.` : 'Wallbox-Werte von SENEC gespeichert.';
+      // nicht angehakte abweichende Monate merken, damit sie nicht jedes Mal wieder vorgelegt werden
+      const nein = abw.filter(z => !wahl.includes(z.k));
+      if (!wahl.length && !wbNeu && !nein.length) return melden('Bitte mindestens einen Monat anhaken.', 'fehler');
+      if (nein.length) { daten.senec = daten.senec || {}; daten.senec.abgelehnt = daten.senec.abgelehnt || {}; nein.forEach(z => { daten.senec.abgelehnt[z.k] = z.kennung; }); }
+      senecEintragen(a, wahl);
+      senecOffen = 0;
+      const text = wahl.length ? `${wahl.length} Monat${wahl.length === 1 ? '' : 'e'} von SENEC übernommen.` : wbNeu ? 'Wallbox-Werte von SENEC gespeichert.' : 'Gemerkt – deine Werte bleiben.';
       if (await speichern(text)) location.hash = '#pv';
     };
   }
@@ -1373,5 +1428,7 @@
     const p = S.aktiv();
     if (p) S.aktivieren(p.id);
     await laden();
+    // SENEC: gleich prüfen und noch ein paar Mal, falls „SENEC abrufen“ gerade erst im Hintergrund läuft und OneDrive noch hochlädt
+    [0, 45, 120, 300].forEach(s => setTimeout(senecAutomatisch, s * 1000));
   })();
 })();
