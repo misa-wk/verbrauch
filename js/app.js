@@ -837,6 +837,7 @@
       <div class="tabellenrahmen"><table class="tabelle pv grp"><thead><tr><th></th>${kopf1}</tr><tr><th>Monat</th>${kopf2}</tr></thead><tbody>${zeilen}</tbody><tfoot>${summe}</tfoot></table></div>
       <h2>Alle Jahre</h2>
       <div class="tabellenrahmen"><table class="tabelle pv grp"><thead><tr><th></th>${kopf1}</tr><tr><th>Jahr</th>${kopf2}</tr></thead><tbody>${jahrZeilen}</tbody></table></div>
+      ${e.wallbox || e.eauto ? wallboxVergleich() : ''}
       <p class="hinweis">Einsparung wie in der Excel-Tabelle: Haus = (Verbrauch − Auto zu Hause) × Arbeitspreis + Grundpreis − anteilige Netzkosten; Wärmepumpe = alte Heizung × Wirkungsgrad × Preis − anteilige Netzkosten; Auto = gefahrene km × Diesel-l/100 km × Dieselpreis − anteilige Netzkosten − Ladesäule; dazu die Einspeisevergütung.</p>
     </section>`;
     $('#pJahr').onchange = ev => { ui.pvJahr = Number(ev.target.value); ansichtPV(); };
@@ -1052,6 +1053,10 @@
       return { k, s, alt, art };
     });
     const neu = zeilen.filter(z => z.art === 'neu'), abw = zeilen.filter(z => z.art === 'abweichend'), gl = zeilen.filter(z => z.art === 'gleich');
+    // Wallbox-Verbrauch laut SENEC: nur für den Vergleich mit dem eigenen Wallbox-Zähler gespeichert, nie in die Berechnung übernommen
+    const wbDatei = Object.fromEntries(Object.entries(datei.inhalt.monate).filter(([, s]) => s.wallbox !== undefined).map(([k, s]) => [k, s.wallbox]));
+    const wbAlt = (daten.senec && daten.senec.wallbox) || {};
+    const wbNeu = Object.keys(wbDatei).filter(k => wbAlt[k] !== wbDatei[k]).length;
     const zelle = (z, f) => {
       const n = z.s[f];
       if (n === undefined) return '<td class="zahl">–</td>';
@@ -1068,16 +1073,20 @@
       ${abw.length ? `<h2>Abweichende Monate (${abw.length})</h2><p class="hinweis">Durchgestrichen dein bisheriger Wert, darunter fett der SENEC-Wert. Anhaken, was ersetzt werden soll.</p>
         <div class="knopfreihe"><button class="knopf" id="snAlle">Alle abweichenden anhaken</button></div>${tabelle(abw, false)}` : ''}
       ${gl.length ? `<p class="hinweis">${gl.length === 1 ? '1 Monat stimmt' : gl.length + ' Monate stimmen'} bereits überein (Abweichung höchstens 0,5 kWh) und werden nicht angezeigt.</p>` : ''}
-      ${neu.length || abw.length ? '<div class="knopfreihe"><button class="knopf haupt gross" id="snUebernehmen">Angehakte Monate übernehmen</button></div>' : '<p><b>Alles ist bereits auf dem Stand von SENEC.</b></p>'}
+      ${wbNeu ? `<p class="hinweis">Dazu ${wbNeu} Monatswert${wbNeu === 1 ? '' : 'e'} der SENEC-Wallbox – sie werden nur für den Vergleich mit deinem Wallbox-Zähler gespeichert (Photovoltaik → „Wallbox: Zähler und SENEC“), gerechnet wird weiter mit deinem Zählerwert.</p>` : ''}
+      ${neu.length || abw.length ? '<div class="knopfreihe"><button class="knopf haupt gross" id="snUebernehmen">Angehakte Monate übernehmen</button></div>'
+        : wbNeu ? '<p><b>Die Monatswerte sind bereits auf dem Stand von SENEC.</b></p><div class="knopfreihe"><button class="knopf haupt gross" id="snUebernehmen">Wallbox-Werte für den Vergleich speichern</button></div>'
+        : '<p><b>Alles ist bereits auf dem Stand von SENEC.</b></p>'}
       ${anleitung}
     </section>`;
-    const zaehlen = () => { const b = $('#snUebernehmen'); if (b) b.textContent = `Angehakte Monate übernehmen (${inhalt.querySelectorAll('[data-sm]:checked').length})`; };
+    const zaehlen = () => { const b = $('#snUebernehmen'); if (b && (neu.length || abw.length)) b.textContent = `Angehakte Monate übernehmen (${inhalt.querySelectorAll('[data-sm]:checked').length})`; };
     inhalt.querySelectorAll('[data-sm]').forEach(c => { c.onchange = zaehlen; });
     zaehlen();
     if ($('#snAlle')) $('#snAlle').onclick = () => { abw.forEach(z => { inhalt.querySelector(`[data-sm="${z.k}"]`).checked = true; }); zaehlen(); };
     if ($('#snUebernehmen')) $('#snUebernehmen').onclick = async () => {
       const wahl = [...inhalt.querySelectorAll('[data-sm]:checked')].map(c => c.dataset.sm).sort();
-      if (!wahl.length) return melden('Bitte mindestens einen Monat anhaken.', 'fehler');
+      if (!wahl.length && !wbNeu) return melden('Bitte mindestens einen Monat anhaken.', 'fehler');
+      if (wbNeu) daten.senec = { ...(daten.senec || {}), wallbox: { ...wbAlt, ...wbDatei } };
       wahl.forEach(k => {
         const z = zeilen.find(y => y.k === k), alt = daten.pv[k] || {};
         // neuer Monat: Preise usw. wie beim Erfassen aus dem letzten Monat davor vorbelegen
@@ -1090,8 +1099,30 @@
         if (!haendisch && x.ausNetz !== undefined && x.arbeitspreis !== undefined && x.grundpreis !== undefined) x.kostenNetz = Math.round((x.ausNetz * x.arbeitspreis + x.grundpreis) * 100) / 100;
         daten.pv[k] = x;
       });
-      if (await speichern(`${wahl.length} Monat${wahl.length === 1 ? '' : 'e'} von SENEC übernommen.`)) location.hash = '#pv';
+      const text = wahl.length ? `${wahl.length} Monat${wahl.length === 1 ? '' : 'e'} von SENEC übernommen.` : 'Wallbox-Werte von SENEC gespeichert.';
+      if (await speichern(text)) location.hash = '#pv';
     };
+  }
+
+  /** Wallbox: eigener Zähler (gerechnet wird damit) gegen den Wert der SENEC-Wallbox – die letzten 12 Monate mit beiden Werten */
+  function wallboxVergleich() {
+    const s = (daten.senec && daten.senec.wallbox) || {};
+    if (!Object.keys(s).length) return '';
+    const z = zaehler('wallbox');
+    const eigen = k => { const v = z ? R.verbrauch(daten, z.id, k) : null; return v !== null && v !== undefined ? v : (daten.pv[k] && daten.pv[k].autoZuhause !== undefined ? daten.pv[k].autoZuhause : null); };
+    const ms = Object.keys(s).filter(k => eigen(k) !== null).sort().slice(-12);
+    if (!ms.length) return `<h2>Wallbox: Zähler und SENEC</h2><p class="hinweis">SENEC-Werte sind da, aber für diese Monate fehlt noch dein Wallbox-Zählerstand.</p>`;
+    const pzt = (a, b) => b ? fmt((a - b) / b * 100, 1) + ' %' : '–';
+    let se = 0, ss = 0;
+    const zeilen = ms.map(k => {
+      const e = eigen(k), w = s[k], d = w - e; se += e; ss += w;
+      return `<tr><th>${monatText(k)}</th><td class="zahl">${fmt(e, 1)}</td><td class="zahl">${fmt(w, 1)}</td><td class="zahl ${Math.abs(d) > Math.max(5, e * 0.05) ? 'abw' : ''}">${d > 0 ? '+' : ''}${fmt(d, 1)}</td><td class="zahl">${d > 0 ? '+' : ''}${pzt(w, e)}</td></tr>`;
+    }).join('');
+    const d = ss - se;
+    return `<h2>Wallbox: Zähler und SENEC</h2>
+      <p class="hinweis">Zum Vergleich, ob du später auf die SENEC-Werte umstellen kannst. Gerechnet wird weiter mit deinem Wallbox-Zähler. Abweichung = SENEC − Zähler; gelb hinterlegt, wenn ein Monat um mehr als 5 % (und mehr als 5 kWh) abweicht.</p>
+      <div class="tabellenrahmen"><table class="tabelle"><thead><tr><th>Monat</th><th class="zahl">dein Zähler kWh</th><th class="zahl">SENEC kWh</th><th class="zahl">Abweichung kWh</th><th class="zahl">Abweichung</th></tr></thead>
+      <tbody>${zeilen}</tbody><tfoot><tr><th>${ms.length} Monat${ms.length === 1 ? '' : 'e'}</th><td class="zahl">${fmt(se, 1)}</td><td class="zahl">${fmt(ss, 1)}</td><td class="zahl">${d > 0 ? '+' : ''}${fmt(d, 1)}</td><td class="zahl">${d > 0 ? '+' : ''}${pzt(ss, se)}</td></tr></tfoot></table></div>`;
   }
 
   // ------------------------------------------------------------------ PV-Diagramme (wie Dash2)
