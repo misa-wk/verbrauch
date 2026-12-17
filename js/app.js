@@ -384,7 +384,7 @@
     // E-Auto: Kilometerstand zum Monatsende (steht im PV-Monat als kmStand, daraus werden die gefahrenen km gerechnet)
     const mitKm = !!E().eauto;
     const kmV = mitKm ? kmVorher(k) : null;
-    const kmBox = mitKm ? `<div class="ablesen" id="aKmBox" style="--farbe:${XF.km}">
+    const kmBox = mitKm ? `<div class="ablesen" id="aKmBox" style="--farbe:#262626">
         <div class="a-kopf"><b>Auto: Kilometerstand</b><span class="a-vor">${kmV ? `vorher ${fmt(kmV.km)} km (${kmV.k ? R.MONATE_KURZ[R.teile(kmV.k).m - 1] + ' ' + R.teile(kmV.k).j : 'Beginn der Aufzeichnung'})` : 'kein Vorwert'}</span></div>
         <div class="a-eingabe"><input inputmode="decimal" autocomplete="off" id="aKm" value="${esc(eingabeWert((daten.pv[k] || {}).kmStand))}" placeholder="Kilometerstand"><span class="einheit">km</span></div>
         <div class="a-info"><span class="a-vb" id="aKmInfo"></span></div>
