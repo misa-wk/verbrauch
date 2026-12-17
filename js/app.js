@@ -381,18 +381,26 @@
         </div>
       </div>`;
     }).join('');
+    // E-Auto: Kilometerstand zum Monatsende (steht im PV-Monat als kmStand, daraus werden die gefahrenen km gerechnet)
+    const mitKm = !!E().eauto;
+    const kmV = mitKm ? kmVorher(k) : null;
+    const kmBox = mitKm ? `<div class="ablesen" id="aKmBox" style="--farbe:${XF.km}">
+        <div class="a-kopf"><b>Auto: Kilometerstand</b><span class="a-vor">${kmV ? `vorher ${fmt(kmV.km)} km (${kmV.k ? R.MONATE_KURZ[R.teile(kmV.k).m - 1] + ' ' + R.teile(kmV.k).j : 'Beginn der Aufzeichnung'})` : 'kein Vorwert'}</span></div>
+        <div class="a-eingabe"><input inputmode="decimal" autocomplete="off" id="aKm" value="${esc(eingabeWert((daten.pv[k] || {}).kmStand))}" placeholder="Kilometerstand"><span class="einheit">km</span></div>
+        <div class="a-info"><span class="a-vb" id="aKmInfo"></span></div>
+      </div>` : '';
     inhalt.innerHTML = `<section class="schmal">
       <h1>Zählerstände erfassen</h1>
       <div class="zwei">
         <label class="feld">Monat<select id="aMonat">${opt.map(x => `<option value="${x}" ${x === k ? 'selected' : ''}>${monatText(x)}${daten.ablesungen[x] ? ' ✓' : ''}</option>`).join('')}</select></label>
         <label class="feld">Ablesedatum<input type="date" id="aDatum" value="${esc(e.datum || heute())}"></label>
       </div>
-      ${zeilen}
+      ${zeilen}${kmBox}
       <div class="knopfreihe"><button class="knopf haupt gross" id="aSpeichern">Speichern</button>
       ${E().pv ? `<a class="knopf" href="#pvmonat?m=${k}">PV-Werte für ${esc(monatText(k))}</a>` : ''}</div>
     </section>`;
     $('#aMonat').onchange = ev => { location.hash = '#ablesen?m=' + ev.target.value; };
-    inhalt.querySelectorAll('.ablesen').forEach(box => {
+    inhalt.querySelectorAll('.ablesen[data-z]').forEach(box => {
       const z = zaehler(box.dataset.z);
       const neu = () => {
         const st = zahlLesen(box.querySelector('.a-stand').value);
@@ -411,16 +419,44 @@
       box.querySelectorAll('input').forEach(i => { i.oninput = neu; i.onchange = neu; });
       neu();
     });
+    if (mitKm) {
+      const kmNeu = () => {
+        const st = kmLesen($('#aKm').value);
+        let txt = '';
+        if (st !== null && !isNaN(st) && kmV) txt = st < kmV.km ? '<span class="warn">kleiner als der letzte Kilometerstand</span>' : `gefahren: <b>${fmt(st - kmV.km)} km</b>`;
+        $('#aKmInfo').innerHTML = txt;
+        $('#aKm').classList.toggle('fehler', !!(st !== null && !isNaN(st) && kmV && st < kmV.km));
+      };
+      $('#aKm').oninput = kmNeu; kmNeu();
+    }
     $('#aSpeichern').onclick = () => ablesenSpeichern(k);
+  }
+  /** Kilometerstand lesen: "13.250" ist hier 13250 km (Punkt als Tausendertrennung, wie in der Mercedes-App) */
+  const kmLesen = s => { const x = String(s || '').trim(); return zahlLesen(/^\d{1,3}(\.\d{3})+$/.test(x) ? x.replace(/\./g, '') : x); };
+  /** letzter Kilometerstand vor Monat k: { km, k } (k leer = Startwert aus den Einstellungen) oder null */
+  function kmVorher(k) {
+    const ks = Object.keys(daten.pv || {}).filter(y => y < k && R.zahl(daten.pv[y].kmStand)).sort();
+    if (ks.length) return { km: R.zahl(daten.pv[ks[ks.length - 1]].kmStand), k: ks[ks.length - 1] };
+    return R.zahl(E().kmStart) ? { km: R.zahl(E().kmStart), k: null } : null;
   }
   const statusText = s => ({ A: 'abgelesen', B: 'berechnet', ZW: 'Zählerwechsel' }[s] || s);
   function monateZwischen(a, b) { const x = R.teile(a), y = R.teile(b); return (y.j - x.j) * 12 + y.m - x.m; }
 
   async function ablesenSpeichern(k) {
     const datum = $('#aDatum').value || null;
+    // Kilometerstand des E-Autos zuerst prüfen (vor allen Änderungen an den Daten)
+    let kmNeu;
+    if ($('#aKm')) {
+      kmNeu = kmLesen($('#aKm').value);
+      if (kmNeu !== null && isNaN(kmNeu)) return melden('Kilometerstand: Bitte eine Zahl eingeben.', 'fehler');
+      const kv = kmVorher(k);
+      if (kmNeu !== null && kv && kmNeu < kv.km) return melden(`Kilometerstand ${fmt(kmNeu)} ist kleiner als der letzte Stand ${fmt(kv.km)} km. Bitte prüfen.`, 'fehler');
+      const kn = Object.keys(daten.pv || {}).filter(y => y > k && R.zahl(daten.pv[y].kmStand)).sort()[0];
+      if (kmNeu !== null && kn && kmNeu > R.zahl(daten.pv[kn].kmStand)) return melden(`Kilometerstand ${fmt(kmNeu)} ist größer als der spätere Stand ${fmt(R.zahl(daten.pv[kn].kmStand))} km (${monatText(kn)}). Bitte prüfen.`, 'fehler');
+    }
     const neu = JSON.parse(JSON.stringify(daten.ablesungen[k] || { werte: {} }));
     const fuellen = [];   // berechnete Zwischenmonate
-    for (const box of inhalt.querySelectorAll('.ablesen')) {
+    for (const box of inhalt.querySelectorAll('.ablesen[data-z]')) {
       const z = zaehler(box.dataset.z);
       const st = zahlLesen(box.querySelector('.a-stand').value);
       if (st === null) { delete neu.werte[z.id]; continue; }
@@ -461,6 +497,12 @@
           e.werte[z.id] = { stand: Math.round((v.w.stand + schritt * i) * 10000) / 10000, status: 'B' };
         }
       });
+    }
+    // Kilometerstand des E-Autos (im PV-Monat; oben schon geprüft)
+    if (kmNeu !== undefined) {
+      daten.pv = daten.pv || {};
+      if (kmNeu !== null) (daten.pv[k] = daten.pv[k] || {}).kmStand = kmNeu;
+      else if (daten.pv[k]) { delete daten.pv[k].kmStand; if (!Object.keys(daten.pv[k]).length) delete daten.pv[k]; }
     }
     neu.datum = Object.keys(neu.werte).length ? datum : null;
     if (Object.keys(neu.werte).length) daten.ablesungen[k] = neu; else delete daten.ablesungen[k];
