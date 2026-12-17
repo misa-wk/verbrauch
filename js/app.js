@@ -74,7 +74,7 @@
   function leererBestand(name) {
     return {
       format: 1, name,
-      einstellungen: { pv: false, speicher: false, waermepumpe: false, eauto: false, wallbox: false, einspeisezaehler: false, kmStart: 0 },
+      einstellungen: { pv: false, pvAnbieter: '', speicher: false, waermepumpe: false, eauto: false, wallbox: false, einspeisezaehler: false, kmStart: 0 },
       zaehler: STANDARD.map(s => ({ ...s, ...(s.id === 'abwasser' ? { aus: true } : {}) })),
       ablesungen: {}, vertraege: {}, pv: {}
     };
@@ -103,6 +103,8 @@
     daten.pv = daten.pv || {};
     daten.zaehler = daten.zaehler || [];
     daten.einstellungen = daten.einstellungen || {};
+    // Bestände, die schon SENEC-Werte haben, aus der Zeit vor der Anbieter-Auswahl
+    if (daten.einstellungen.pvAnbieter === undefined && daten.senec) daten.einstellungen.pvAnbieter = 'senec';
     zaehlerVereinheitlichen();
     referenzAbleiten();
     daten.zaehler.filter(z => z.art === 'verbrauch').forEach(z => { daten.vertraege[z.id] = daten.vertraege[z.id] || []; });
@@ -828,7 +830,7 @@
     const jahrZeilen = js.map(x => { const s = R.pvJahr(v, x); return `<tr><th><a href="#" data-j="${x}">${x}</a></th>${zellen({ e: s.e, r: s.r, ergebnis: s.ergebnis }, true)}</tr>`; }).join('');
     const a = R.amortisation(v);
     inhalt.innerHTML = `<section>
-      <div class="kopfzeile"><h1>Photovoltaik ${jahresAuswahl('pJahr', j, js)}</h1><div class="knopfreihe"><a class="knopf" href="#referenz?j=${j}">Referenzwerte ${j}</a>${S.aktiv().quelle === 'onedrive' ? '<a class="knopf" href="#senec">SENEC-Werte übernehmen …</a>' : ''}<a class="knopf haupt" href="#pvmonat?m=${vorschlagMonat()}">Monat erfassen</a></div></div>
+      <div class="kopfzeile"><h1>Photovoltaik ${jahresAuswahl('pJahr', j, js)}</h1><div class="knopfreihe"><a class="knopf" href="#referenz?j=${j}">Referenzwerte ${j}</a>${A() && S.aktiv().quelle === 'onedrive' ? `<a class="knopf" href="#senec">${A().name}-Werte übernehmen …</a>` : ''}<a class="knopf haupt" href="#pvmonat?m=${vorschlagMonat()}">Monat erfassen</a></div></div>
       ${referenzHinweis()}
       <div class="kacheln">
         <div class="kachel" style="--farbe:${F.ergebnis}"><div class="k-titel">Amortisierung in</div><div class="k-wert">${R.dauerText(a.rest)}</div><div class="k-unter">${a.ab ? 'voraussichtlich ' + monatText(a.ab) : ''}</div></div>
@@ -1028,28 +1030,39 @@
     };
   }
 
-  // ------------------------------------------------------------------ SENEC-Monatswerte übernehmen
-  // Das Abruf-Programm (werkzeuge\SENEC abrufen.cmd) legt senec-monate.json in den OneDrive-App-Ordner.
+  // ------------------------------------------------------------------ Monatswerte aus der Cloud des Stromspeichers übernehmen (SENEC, 1KOMMA5°)
+  // Ein Abruf-Programm am PC legt <anbieter>-monate.json in den OneDrive-App-Ordner (SENEC: werkzeuge\SENEC abrufen.cmd,
+  // 1KOMMA5°: 1KOMMA5_abrufen.ps1). Welcher Anbieter, steht in den Einstellungen (einstellungen.pvAnbieter).
   // Leere Monate werden vorgeschlagen, abweichende Monate zeigt die Tabelle mit alt → neu; übernommen wird nur, was angehakt ist.
-  const SENEC_FELDER = [['ausPV', 'aus PV'], ['ausSpeicher', 'aus Speicher', 'speicher'], ['ausNetz', 'aus Netz'], ['verbrauch', 'Verbrauch'], ['inSpeicher', 'in Speicher', 'speicher'], ['insNetz', 'ins Netz']];
+  const ANBIETER = {
+    senec: { name: 'SENEC', datei: 'senec-monate.json', ablage: 'senec', abruf: 'am PC im Ordner <b>Verbrauch-App\\werkzeuge</b> auf <b>„SENEC abrufen“</b> doppelklicken' },
+    einskomma5: { name: '1KOMMA5°', datei: '1komma5-monate.json', ablage: 'einskomma5', abruf: 'am PC auf dem Desktop auf <b>„1KOMMA5 abrufen“</b> doppelklicken' }
+  };
+  /** gewählter Anbieter (Einstellungen → Ausstattung) oder null */
+  const A = () => (daten && E().pv && ANBIETER[E().pvAnbieter]) || null;
+  /** beim Anbieter gemerkte Werte: Wallbox zum Vergleich, abgelehnte Monate */
+  const AD = () => daten[A().ablage] || {};
+  const CLOUD_FELDER = [['ausPV', 'aus PV'], ['ausSpeicher', 'aus Speicher', 'speicher'], ['ausNetz', 'aus Netz'], ['verbrauch', 'Verbrauch'], ['inSpeicher', 'in Speicher', 'speicher'], ['insNetz', 'ins Netz'], ['wpVerbrauch', 'Verbrauch WP', 'waermepumpe']];
   let senecOffen = 0;   // abweichende, noch nicht entschiedene Monate (für den Hinweis auf Start- und PV-Seite)
 
-  /** SENEC-Datei mit dem Datenbestand vergleichen: neue, abweichende (offen / früher abgelehnt) und gleiche Monate */
+  /** Datei des Anbieters mit dem Datenbestand vergleichen: neue, abweichende (offen / früher abgelehnt) und gleiche Monate */
   function senecAuswerten(datei) {
-    const felder = SENEC_FELDER.filter(f => !f[2] || E()[f[2]]);
+    const monate = datei.inhalt.monate;
+    // nur Felder, die eingeschaltet sind und die der Anbieter überhaupt liefert
+    const felder = CLOUD_FELDER.filter(f => (!f[2] || E()[f[2]]) && Object.values(monate).some(s => s[f[0]] !== undefined));
     const gleich = (a, b) => a !== undefined && a !== null && Math.abs(a - b) <= 0.5;
-    const abgelehnt = (daten.senec && daten.senec.abgelehnt) || {};
+    const abgelehnt = AD().abgelehnt || {};
     const kennung = s => felder.map(([f]) => s[f] === undefined ? '' : s[f]).join('|');
-    const zeilen = Object.entries(datei.inhalt.monate).sort(([a], [b]) => a < b ? -1 : 1).map(([k, s]) => {
+    const zeilen = Object.entries(monate).sort(([a], [b]) => a < b ? -1 : 1).map(([k, s]) => {
       const alt = daten.pv[k] || {};
       const leer = felder.every(([f]) => alt[f] === undefined || alt[f] === null);
       let art = leer ? 'neu' : felder.every(([f]) => s[f] === undefined || gleich(alt[f], s[f])) ? 'gleich' : 'abweichend';
       if (art === 'abweichend' && abgelehnt[k] === kennung(s)) art = 'abgelehnt';
       return { k, s, alt, art, kennung: kennung(s) };
     });
-    // Wallbox-Verbrauch laut SENEC: nur für den Vergleich mit dem eigenen Wallbox-Zähler gespeichert, nie in die Berechnung übernommen
-    const wbDatei = Object.fromEntries(Object.entries(datei.inhalt.monate).filter(([, s]) => s.wallbox !== undefined).map(([k, s]) => [k, s.wallbox]));
-    const wbAlt = (daten.senec && daten.senec.wallbox) || {};
+    // Wallbox-Verbrauch laut Anbieter: nur für den Vergleich mit dem eigenen Wallbox-Zähler gespeichert, nie in die Berechnung übernommen
+    const wbDatei = Object.fromEntries(Object.entries(monate).filter(([, s]) => s.wallbox !== undefined).map(([k, s]) => [k, s.wallbox]));
+    const wbAlt = AD().wallbox || {};
     const wbNeu = Object.keys(wbDatei).filter(k => wbAlt[k] !== wbDatei[k]).length;
     const nach = a => zeilen.filter(z => z.art === a);
     return { felder, gleich, zeilen, neu: nach('neu'), abw: nach('abweichend'), abgel: nach('abgelehnt'), gl: nach('gleich'), wbDatei, wbAlt, wbNeu };
@@ -1057,7 +1070,8 @@
 
   /** Gewählte Monate übernehmen (Preise neuer Monate aus dem Vormonat, Netzkosten neu, wenn nicht von Hand) */
   function senecEintragen(a, wahl) {
-    if (a.wbNeu) daten.senec = { ...(daten.senec || {}), wallbox: { ...a.wbAlt, ...a.wbDatei } };
+    const ab = A().ablage;
+    if (a.wbNeu) daten[ab] = { ...(daten[ab] || {}), wallbox: { ...a.wbAlt, ...a.wbDatei } };
     wahl.slice().sort().forEach(k => {
       const z = a.zeilen.find(y => y.k === k), alt = daten.pv[k] || {};
       const vorher = Object.keys(daten.pv).filter(x => x < k).sort().pop(), v = vorher ? daten.pv[vorher] : {};
@@ -1068,7 +1082,7 @@
       a.felder.forEach(([f]) => { if (z.s[f] !== undefined) x[f] = z.s[f]; });
       if (!haendisch && x.ausNetz !== undefined && x.arbeitspreis !== undefined && x.grundpreis !== undefined) x.kostenNetz = Math.round((x.ausNetz * x.arbeitspreis + x.grundpreis) * 100) / 100;
       daten.pv[k] = x;
-      if (daten.senec && daten.senec.abgelehnt) delete daten.senec.abgelehnt[k];
+      if (daten[ab] && daten[ab].abgelehnt) delete daten[ab].abgelehnt[k];
     });
   }
 
@@ -1078,40 +1092,46 @@
    */
   let senecLaeuft = false;
   async function senecAutomatisch() {
-    if (senecLaeuft || !daten || !E().pv || !S.aktiv() || S.aktiv().quelle !== 'onedrive' || !window.OneDrive || ansicht() === 'senec') return;
+    if (senecLaeuft || !daten || !A() || !S.aktiv() || S.aktiv().quelle !== 'onedrive' || !window.OneDrive || ansicht() === 'senec') return;
     senecLaeuft = true;
     try {
-      const datei = await window.OneDrive.dateiLesen('senec-monate.json');
-      if (!daten || !datei || !datei.inhalt || !datei.inhalt.monate) return;
+      const an = A();
+      const datei = await window.OneDrive.dateiLesen(an.datei);
+      if (!daten || A() !== an || !datei || !datei.inhalt || !datei.inhalt.monate) return;
       const a = senecAuswerten(datei);
       const vorher = senecOffen;
       senecOffen = a.abw.length;
       if (a.neu.length || a.wbNeu) {
         senecEintragen(a, a.neu.map(z => z.k));
-        const t = a.neu.length ? 'SENEC: ' + (a.neu.length === 1 ? monatText(a.neu[0].k) : a.neu.length + ' Monate') + ' übernommen.' : 'SENEC: Wallbox-Werte aktualisiert.';
+        const t = a.neu.length ? an.name + ': ' + (a.neu.length === 1 ? monatText(a.neu[0].k) : a.neu.length + ' Monate') + ' übernommen.' : an.name + ': Wallbox-Werte aktualisiert.';
         if (await speichern(t) && ['start', 'pv'].includes(ansicht())) zeigen();
       } else if (vorher !== senecOffen && ['start', 'pv'].includes(ansicht())) zeigen();
     } catch (e) { /* offline oder keine Datei – egal */ }
     finally { senecLaeuft = false; }
   }
   function senecHinweis() {
-    if (!senecOffen || !['start', 'pv'].includes(ansicht())) return;
-    inhalt.insertAdjacentHTML('afterbegin', `<p class="senec-hinweis">SENEC liefert für ${senecOffen === 1 ? 'einen Monat' : senecOffen + ' Monate'} andere Werte als eingetragen. <a href="#senec">Ansehen und entscheiden</a></p>`);
+    if (!senecOffen || !A() || !['start', 'pv'].includes(ansicht())) return;
+    inhalt.insertAdjacentHTML('afterbegin', `<p class="senec-hinweis">${A().name} liefert für ${senecOffen === 1 ? 'einen Monat' : senecOffen + ' Monate'} andere Werte als eingetragen. <a href="#senec">Ansehen und entscheiden</a></p>`);
   }
 
   async function ansichtSenec() {
-    inhalt.innerHTML = '<section><h1>SENEC-Werte übernehmen</h1><p class="hinweis">Wird geladen …</p></section>';
-    const anleitung = `<p>So kommen die Werte hierher: am PC im Ordner <b>Verbrauch-App\\werkzeuge</b> auf <b>„SENEC abrufen“</b> doppelklicken.
-      Das Programm holt alle abgeschlossenen Monate aus der SENEC-Cloud und legt sie im OneDrive ab. Danach diese Seite neu öffnen.</p>`;
+    const an = A();
+    if (!an) {
+      inhalt.innerHTML = `<section class="mittel"><h1>Werte vom Stromspeicher übernehmen</h1><p>In den <a href="#einstellungen">Einstellungen</a> unter „Ausstattung“ ist kein Anbieter (SENEC oder 1KOMMA5°) ausgewählt.</p></section>`; return;
+    }
+    const n = an.name, titel = `${n}-Werte übernehmen`;
+    inhalt.innerHTML = `<section><h1>${titel}</h1><p class="hinweis">Wird geladen …</p></section>`;
+    const anleitung = `<p>So kommen die Werte hierher: ${an.abruf}.
+      Das Programm holt alle abgeschlossenen Monate aus der ${n}-Cloud und legt sie im OneDrive ab. Danach diese Seite neu öffnen.</p>`;
     if (S.aktiv().quelle !== 'onedrive' || !window.OneDrive) {
-      inhalt.innerHTML = `<section class="mittel"><h1>SENEC-Werte übernehmen</h1><p>Das geht nur bei Datenbeständen im OneDrive.</p></section>`; return;
+      inhalt.innerHTML = `<section class="mittel"><h1>${titel}</h1><p>Das geht nur bei Datenbeständen im OneDrive.</p></section>`; return;
     }
     let datei;
-    try { datei = await window.OneDrive.dateiLesen('senec-monate.json'); }
-    catch (e) { inhalt.innerHTML = `<section class="mittel"><h1>SENEC-Werte übernehmen</h1><p>Die SENEC-Datei konnte nicht gelesen werden: ${esc(e.message || '')}</p></section>`; return; }
+    try { datei = await window.OneDrive.dateiLesen(an.datei); }
+    catch (e) { inhalt.innerHTML = `<section class="mittel"><h1>${titel}</h1><p>Die ${n}-Datei konnte nicht gelesen werden: ${esc(e.message || '')}</p></section>`; return; }
     if (ansicht() !== 'senec') return;   // inzwischen woanders hin gewechselt
     if (!datei || !datei.inhalt || !datei.inhalt.monate) {
-      inhalt.innerHTML = `<section class="mittel"><h1>SENEC-Werte übernehmen</h1><p>Noch keine SENEC-Werte im OneDrive gefunden.</p>${anleitung}<a class="knopf" href="#pv">Zurück</a></section>`; return;
+      inhalt.innerHTML = `<section class="mittel"><h1>${titel}</h1><p>Noch keine ${n}-Werte im OneDrive gefunden.</p>${anleitung}<a class="knopf" href="#pv">Zurück</a></section>`; return;
     }
     const a = senecAuswerten(datei);
     const alleZeigen = param('alle') === '1';
@@ -1119,30 +1139,30 @@
     const abw = alleZeigen ? a.abw.concat(a.abgel).sort((x, y) => x.k < y.k ? -1 : 1) : a.abw;
     senecOffen = a.abw.length;
     const zelle = (z, f) => {
-      const n = z.s[f];
-      if (n === undefined) return '<td class="zahl">–</td>';
-      if (z.art !== 'neu' && z.art !== 'gleich' && !gleich(z.alt[f], n)) return `<td class="zahl abw"><s>${z.alt[f] === undefined ? '–' : fmt(z.alt[f], 1)}</s><br><b>${fmt(n, 1)}</b></td>`;
-      return `<td class="zahl">${fmt(n, 1)}</td>`;
+      const w = z.s[f];
+      if (w === undefined) return '<td class="zahl">–</td>';
+      if (z.art !== 'neu' && z.art !== 'gleich' && !gleich(z.alt[f], w)) return `<td class="zahl abw"><s>${z.alt[f] === undefined ? '–' : fmt(z.alt[f], 1)}</s><br><b>${fmt(w, 1)}</b></td>`;
+      return `<td class="zahl">${fmt(w, 1)}</td>`;
     };
     const tabelle = (liste, an) => `<div class="tabellenrahmen"><table class="tabelle"><thead><tr><th></th><th>Monat</th>${felder.map(([, t]) => `<th class="zahl">${t}</th>`).join('')}</tr></thead>
       <tbody>${liste.map(z => `<tr><td><input type="checkbox" data-sm="${z.k}" ${an ? 'checked' : ''}></td><th>${monatText(z.k)}</th>${felder.map(([f]) => zelle(z, f)).join('')}</tr>`).join('')}</tbody></table></div>`;
     const abgerufen = datei.inhalt.abgerufen ? new Date(datei.inhalt.abgerufen).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' }) + ' Uhr' : '';
     inhalt.innerHTML = `<section>
-      <div class="kopfzeile"><h1>SENEC-Werte übernehmen</h1><div class="knopfreihe"><a class="knopf" href="#pv">Zurück</a></div></div>
-      <p class="hinweis">Abgerufen ${abgerufen} · ${zeilen.length} Monate von SENEC · Werte in kWh. Übernommen werden nur angehakte Monate; alle anderen Angaben des Monats (Preise, Auto, Kosten …) bleiben erhalten, die Netzkosten werden wie beim Erfassen neu berechnet, sofern sie nicht von Hand eingetragen sind.</p>
+      <div class="kopfzeile"><h1>${titel}</h1><div class="knopfreihe"><a class="knopf" href="#pv">Zurück</a></div></div>
+      <p class="hinweis">Abgerufen ${abgerufen} · ${zeilen.length} Monate von ${n} · Werte in kWh. Übernommen werden nur angehakte Monate; alle anderen Angaben des Monats (Preise, Auto, Kosten …) bleiben erhalten, die Netzkosten werden wie beim Erfassen neu berechnet, sofern sie nicht von Hand eingetragen sind.</p>
       ${neu.length ? `<h2>Neue Monate (${neu.length})</h2><p class="hinweis">Noch nicht erfasst – zum Übernehmen vorgeschlagen.</p>${tabelle(neu, true)}` : ''}
-      ${abw.length ? `<h2>Abweichende Monate (${abw.length})</h2><p class="hinweis">Durchgestrichen dein bisheriger Wert, darunter fett der SENEC-Wert. Anhaken, was ersetzt werden soll.
-        Was du nicht anhakst, behält deinen Wert und wird nicht wieder vorgelegt – erst, wenn SENEC für den Monat einmal andere Zahlen liefert.</p>
+      ${abw.length ? `<h2>Abweichende Monate (${abw.length})</h2><p class="hinweis">Durchgestrichen dein bisheriger Wert, darunter fett der ${n}-Wert. Anhaken, was ersetzt werden soll.
+        Was du nicht anhakst, behält deinen Wert und wird nicht wieder vorgelegt – erst, wenn ${n} für den Monat einmal andere Zahlen liefert.</p>
         <div class="knopfreihe"><button class="knopf" id="snAlle">Alle abweichenden anhaken</button></div>${tabelle(abw, false)}` : ''}
       ${a.abgel.length && !alleZeigen ? `<p class="hinweis">${a.abgel.length === 1 ? 'Einen abweichenden Monat hast' : a.abgel.length + ' abweichende Monate hast'} du schon einmal abgelehnt (${a.abgel.map(z => monatText(z.k)).join(', ')}) – ${a.abgel.length === 1 ? 'er wird' : 'sie werden'} nicht mehr angezeigt. <a href="#senec?alle=1">Trotzdem anzeigen</a></p>` : ''}
       ${gl.length ? `<p class="hinweis">${gl.length === 1 ? '1 Monat stimmt' : gl.length + ' Monate stimmen'} bereits überein (Abweichung höchstens 0,5 kWh) und werden nicht angezeigt.</p>` : ''}
-      ${wbNeu ? `<p class="hinweis">Dazu ${wbNeu} Monatswert${wbNeu === 1 ? '' : 'e'} der SENEC-Wallbox – sie werden nur für den Vergleich mit deinem Wallbox-Zähler gespeichert (Photovoltaik → „Wallbox: Zähler und SENEC“), gerechnet wird weiter mit deinem Zählerwert.</p>` : ''}
+      ${wbNeu ? `<p class="hinweis">Dazu ${wbNeu} Monatswert${wbNeu === 1 ? '' : 'e'} der Wallbox laut ${n} – sie werden nur für den Vergleich mit deinem Wallbox-Zähler gespeichert (Photovoltaik → „Wallbox: Zähler und ${n}“), gerechnet wird weiter mit deinem Zählerwert.</p>` : ''}
       ${neu.length || abw.length ? '<div class="knopfreihe"><button class="knopf haupt gross" id="snUebernehmen">Angehakte Monate übernehmen</button></div>'
-        : wbNeu ? '<p><b>Die Monatswerte sind bereits auf dem Stand von SENEC.</b></p><div class="knopfreihe"><button class="knopf haupt gross" id="snUebernehmen">Wallbox-Werte für den Vergleich speichern</button></div>'
-        : '<p><b>Alles ist bereits auf dem Stand von SENEC.</b></p>'}
+        : wbNeu ? `<p><b>Die Monatswerte sind bereits auf dem Stand von ${n}.</b></p><div class="knopfreihe"><button class="knopf haupt gross" id="snUebernehmen">Wallbox-Werte für den Vergleich speichern</button></div>`
+        : `<p><b>Alles ist bereits auf dem Stand von ${n}.</b></p>`}
       ${anleitung}
     </section>`;
-    const zaehlen = () => { const b = $('#snUebernehmen'); if (b && (neu.length || abw.length)) { const n = inhalt.querySelectorAll('[data-sm]:checked').length; b.textContent = n ? `Angehakte Monate übernehmen (${n})` : 'Nichts übernehmen – meine Werte behalten'; } };
+    const zaehlen = () => { const b = $('#snUebernehmen'); if (b && (neu.length || abw.length)) { const k = inhalt.querySelectorAll('[data-sm]:checked').length; b.textContent = k ? `Angehakte Monate übernehmen (${k})` : 'Nichts übernehmen – meine Werte behalten'; } };
     inhalt.querySelectorAll('[data-sm]').forEach(c => { c.onchange = zaehlen; });
     zaehlen();
     if ($('#snAlle')) $('#snAlle').onclick = () => { abw.forEach(z => { inhalt.querySelector(`[data-sm="${z.k}"]`).checked = true; }); zaehlen(); };
@@ -1151,22 +1171,24 @@
       // nicht angehakte abweichende Monate merken, damit sie nicht jedes Mal wieder vorgelegt werden
       const nein = abw.filter(z => !wahl.includes(z.k));
       if (!wahl.length && !wbNeu && !nein.length) return melden('Bitte mindestens einen Monat anhaken.', 'fehler');
-      if (nein.length) { daten.senec = daten.senec || {}; daten.senec.abgelehnt = daten.senec.abgelehnt || {}; nein.forEach(z => { daten.senec.abgelehnt[z.k] = z.kennung; }); }
+      const ab = an.ablage;
+      if (nein.length) { daten[ab] = daten[ab] || {}; daten[ab].abgelehnt = daten[ab].abgelehnt || {}; nein.forEach(z => { daten[ab].abgelehnt[z.k] = z.kennung; }); }
       senecEintragen(a, wahl);
       senecOffen = 0;
-      const text = wahl.length ? `${wahl.length} Monat${wahl.length === 1 ? '' : 'e'} von SENEC übernommen.` : wbNeu ? 'Wallbox-Werte von SENEC gespeichert.' : 'Gemerkt – deine Werte bleiben.';
+      const text = wahl.length ? `${wahl.length} Monat${wahl.length === 1 ? '' : 'e'} von ${n} übernommen.` : wbNeu ? `Wallbox-Werte von ${n} gespeichert.` : 'Gemerkt – deine Werte bleiben.';
       if (await speichern(text)) location.hash = '#pv';
     };
   }
 
-  /** Wallbox: eigener Zähler (gerechnet wird damit) gegen den Wert der SENEC-Wallbox – die letzten 12 Monate mit beiden Werten */
+  /** Wallbox: eigener Zähler (gerechnet wird damit) gegen den Wallbox-Wert des Anbieters – die letzten 12 Monate mit beiden Werten */
   function wallboxVergleich() {
-    const s = (daten.senec && daten.senec.wallbox) || {};
+    if (!A()) return '';
+    const s = AD().wallbox || {}, n = A().name;
     if (!Object.keys(s).length) return '';
     const z = zaehler('wallbox');
     const eigen = k => { const v = z ? R.verbrauch(daten, z.id, k) : null; return v !== null && v !== undefined ? v : (daten.pv[k] && daten.pv[k].autoZuhause !== undefined ? daten.pv[k].autoZuhause : null); };
     const ms = Object.keys(s).filter(k => eigen(k) !== null).sort().slice(-12);
-    if (!ms.length) return `<h2>Wallbox: Zähler und SENEC</h2><p class="hinweis">SENEC-Werte sind da, aber für diese Monate fehlt noch dein Wallbox-Zählerstand.</p>`;
+    if (!ms.length) return `<h2>Wallbox: Zähler und ${n}</h2><p class="hinweis">${n}-Werte sind da, aber für diese Monate fehlt noch dein Wallbox-Zählerstand.</p>`;
     const pzt = (a, b) => b ? fmt((a - b) / b * 100, 1) + ' %' : '–';
     let se = 0, ss = 0;
     const zeilen = ms.map(k => {
@@ -1174,9 +1196,9 @@
       return `<tr><th>${monatText(k)}</th><td class="zahl">${fmt(e, 1)}</td><td class="zahl">${fmt(w, 1)}</td><td class="zahl ${Math.abs(d) > Math.max(5, e * 0.05) ? 'abw' : ''}">${d > 0 ? '+' : ''}${fmt(d, 1)}</td><td class="zahl">${d > 0 ? '+' : ''}${pzt(w, e)}</td></tr>`;
     }).join('');
     const d = ss - se;
-    return `<h2>Wallbox: Zähler und SENEC</h2>
-      <p class="hinweis">Zum Vergleich, ob du später auf die SENEC-Werte umstellen kannst. Gerechnet wird weiter mit deinem Wallbox-Zähler. Abweichung = SENEC − Zähler; gelb hinterlegt, wenn ein Monat um mehr als 5 % (und mehr als 5 kWh) abweicht.</p>
-      <div class="tabellenrahmen"><table class="tabelle"><thead><tr><th>Monat</th><th class="zahl">dein Zähler kWh</th><th class="zahl">SENEC kWh</th><th class="zahl">Abweichung kWh</th><th class="zahl">Abweichung</th></tr></thead>
+    return `<h2>Wallbox: Zähler und ${n}</h2>
+      <p class="hinweis">Zum Vergleich, ob du später auf die ${n}-Werte umstellen kannst. Gerechnet wird weiter mit deinem Wallbox-Zähler. Abweichung = ${n} − Zähler; gelb hinterlegt, wenn ein Monat um mehr als 5 % (und mehr als 5 kWh) abweicht.</p>
+      <div class="tabellenrahmen"><table class="tabelle"><thead><tr><th>Monat</th><th class="zahl">dein Zähler kWh</th><th class="zahl">${n} kWh</th><th class="zahl">Abweichung kWh</th><th class="zahl">Abweichung</th></tr></thead>
       <tbody>${zeilen}</tbody><tfoot><tr><th>${ms.length} Monat${ms.length === 1 ? '' : 'e'}</th><td class="zahl">${fmt(se, 1)}</td><td class="zahl">${fmt(ss, 1)}</td><td class="zahl">${d > 0 ? '+' : ''}${fmt(d, 1)}</td><td class="zahl">${d > 0 ? '+' : ''}${pzt(ss, se)}</td></tr></tfoot></table></div>`;
   }
 
@@ -1339,6 +1361,10 @@
         ${wahlZaehler.map(z => `<label class="haken"><input type="checkbox" data-zv="${esc(z.id)}" ${z.aus ? '' : 'checked'}> ${esc(z.name)}</label>`).join('')}
         <div class="unterteil">Haustechnik</div>
         ${aus.map(([k, t]) => `<label class="haken"><input type="checkbox" data-e="${k}" ${e[k] ? 'checked' : ''}> ${t}</label>`).join('')}
+        <label class="feld" id="eAnbieterFeld">Monatswerte der PV-Anlage abrufen von<select id="eAnbieter">
+          <option value="">– keinem (alles von Hand eintragen) –</option>
+          ${Object.entries(ANBIETER).map(([k, x]) => `<option value="${k}" ${e.pvAnbieter === k ? 'selected' : ''}>${x.name}</option>`).join('')}
+        </select></label>
         <label class="feld">Kilometerstand bei Beginn der Aufzeichnung (E-Auto)<input id="eKm" inputmode="decimal" value="${esc(eingabeWert(e.kmStart))}"></label>
         <div class="zwei"><label class="feld">Postleitzahl (für den Strompreisvergleich)<input id="ePlz" inputmode="numeric" value="${esc(e.plz || '')}"></label>
         <label class="feld">Ort<input id="eOrt" value="${esc(e.ort || '')}"></label></div>
@@ -1353,6 +1379,7 @@
     </section>`;
     const uebernehmen = () => {
       inhalt.querySelectorAll('[data-e]').forEach(c => { e[c.dataset.e] = c.checked; });
+      e.pvAnbieter = $('#eAnbieter').value;
       inhalt.querySelectorAll('[data-zv]').forEach(c => { const z = zaehler(c.dataset.zv); if (c.checked) delete z.aus; else z.aus = true; });
       const km = zahlLesen($('#eKm').value); e.kmStart = Number.isNaN(km) ? e.kmStart : km;
       e.plz = $('#ePlz').value.trim(); e.ort = $('#eOrt').value.trim();
@@ -1371,13 +1398,17 @@
       const c = inhalt.querySelector(`input[type=checkbox][${tr.dataset.schalter}]`);
       tr.hidden = !!c && !c.checked;
     });
+    // Anbieter-Auswahl nur bei PV-Anlage
+    const anbieterSicht = () => { $('#eAnbieterFeld').hidden = !inhalt.querySelector('input[data-e="pv"]').checked; };
+    inhalt.querySelector('input[data-e="pv"]').addEventListener('change', anbieterSicht);
+    anbieterSicht();
     inhalt.querySelectorAll('[data-e], [data-zv]').forEach(c => c.addEventListener('change', zeilenSicht));
     zeilenSicht();
     $('#eSpeichern').onclick = async () => {
       uebernehmen();
       const name = $('#eName').value.trim();
       if (name && name !== p.name) { S.umbenennen(p.id, name); daten.name = name; }
-      if (await speichern('Einstellungen gespeichert.')) { navAktualisieren(); ansichtEinstellungen(); }
+      if (await speichern('Einstellungen gespeichert.')) { navAktualisieren(); ansichtEinstellungen(); senecOffen = 0; senecAutomatisch(); }
     };
     $('#eZNeu').onclick = () => {
       uebernehmen();
