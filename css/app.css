@@ -137,6 +137,9 @@ input.ref { background: #f3f6f5 !important; color: var(--grau) !important; }
 /* Vertrags- und Kundennummern sind oft 10–14-stellig: ganz sichtbar */
 .tabelle.eingabe input[data-f=vertragsnr], .tabelle.eingabe input[data-f=kundennr] { min-width: 10.5em; width: 10.5em; }
 .tabelle.eingabe input[data-f=versorger] { min-width: 9.5em; }
+/* SENEC-Übernahme: abweichende Werte alt (durchgestrichen) → neu */
+.tabelle td.abw { background: #fff4d6; line-height: 1.25; }
+.tabelle td.abw s { color: var(--grau); font-size: .85em; }
 .tabelle.eingabe input[type=date] { min-width: 9em; }
 .tabelle.eingabe input.zahl { text-align: right; }
 .tabelle.pv td, .tabelle.pv th { padding: .3em .45em; }

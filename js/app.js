@@ -184,11 +184,11 @@
 
   function zeigen() {
     const a = ansicht();
-    const menue = { pvmonat: 'pv', referenz: 'pv' }[a] || a;
+    const menue = { pvmonat: 'pv', referenz: 'pv', senec: 'pv' }[a] || a;
     document.querySelectorAll('#hauptnav a').forEach(x => x.classList.toggle('aktiv', x.dataset.ansicht === menue));
     if (!S.profile().length) return ansichtErsteinrichtung();
     if (!daten) return ansichtNichtGeladen();
-    const f = { start: ansichtStart, ablesen: ansichtAblesen, staende: ansichtStaende, diagramme: ansichtDiagramme, vertraege: ansichtVertraege, pv: ansichtPV, pvmonat: ansichtPVMonat, referenz: ansichtReferenz, pvdia: ansichtPVDia, einstellungen: ansichtEinstellungen }[a] || ansichtStart;
+    const f = { start: ansichtStart, ablesen: ansichtAblesen, staende: ansichtStaende, diagramme: ansichtDiagramme, vertraege: ansichtVertraege, pv: ansichtPV, pvmonat: ansichtPVMonat, referenz: ansichtReferenz, senec: ansichtSenec, pvdia: ansichtPVDia, einstellungen: ansichtEinstellungen }[a] || ansichtStart;
     f();
     window.scrollTo(0, 0);
   }
@@ -826,7 +826,7 @@
     const jahrZeilen = js.map(x => { const s = R.pvJahr(v, x); return `<tr><th><a href="#" data-j="${x}">${x}</a></th>${zellen({ e: s.e, r: s.r, ergebnis: s.ergebnis }, true)}</tr>`; }).join('');
     const a = R.amortisation(v);
     inhalt.innerHTML = `<section>
-      <div class="kopfzeile"><h1>Photovoltaik ${jahresAuswahl('pJahr', j, js)}</h1><div class="knopfreihe"><a class="knopf" href="#referenz?j=${j}">Referenzwerte ${j}</a><a class="knopf haupt" href="#pvmonat?m=${vorschlagMonat()}">Monat erfassen</a></div></div>
+      <div class="kopfzeile"><h1>Photovoltaik ${jahresAuswahl('pJahr', j, js)}</h1><div class="knopfreihe"><a class="knopf" href="#referenz?j=${j}">Referenzwerte ${j}</a>${S.aktiv().quelle === 'onedrive' ? '<a class="knopf" href="#senec">SENEC-Werte übernehmen …</a>' : ''}<a class="knopf haupt" href="#pvmonat?m=${vorschlagMonat()}">Monat erfassen</a></div></div>
       ${referenzHinweis()}
       <div class="kacheln">
         <div class="kachel" style="--farbe:${F.ergebnis}"><div class="k-titel">Amortisierung in</div><div class="k-wert">${R.dauerText(a.rest)}</div><div class="k-unter">${a.ab ? 'voraussichtlich ' + monatText(a.ab) : ''}</div></div>
@@ -1022,6 +1022,75 @@
       if (!confirm(`Alle PV-Werte für ${monatText(k)} löschen?`)) return;
       delete daten.pv[k];
       if (await speichern('Monat gelöscht.')) location.hash = '#pv';
+    };
+  }
+
+  // ------------------------------------------------------------------ SENEC-Monatswerte übernehmen
+  // Das Abruf-Programm (werkzeuge\SENEC abrufen.cmd) legt senec-monate.json in den OneDrive-App-Ordner.
+  // Leere Monate werden vorgeschlagen, abweichende Monate zeigt die Tabelle mit alt → neu; übernommen wird nur, was angehakt ist.
+  const SENEC_FELDER = [['ausPV', 'aus PV'], ['ausSpeicher', 'aus Speicher', 'speicher'], ['ausNetz', 'aus Netz'], ['verbrauch', 'Verbrauch'], ['inSpeicher', 'in Speicher', 'speicher'], ['insNetz', 'ins Netz']];
+  async function ansichtSenec() {
+    inhalt.innerHTML = '<section><h1>SENEC-Werte übernehmen</h1><p class="hinweis">Wird geladen …</p></section>';
+    const anleitung = `<p>So kommen die Werte hierher: am PC im Ordner <b>Verbrauch-App\\werkzeuge</b> auf <b>„SENEC abrufen“</b> doppelklicken.
+      Das Programm holt alle abgeschlossenen Monate aus der SENEC-Cloud und legt sie im OneDrive ab. Danach diese Seite neu öffnen.</p>`;
+    if (S.aktiv().quelle !== 'onedrive' || !window.OneDrive) {
+      inhalt.innerHTML = `<section class="mittel"><h1>SENEC-Werte übernehmen</h1><p>Das geht nur bei Datenbeständen im OneDrive.</p></section>`; return;
+    }
+    let datei;
+    try { datei = await window.OneDrive.dateiLesen('senec-monate.json'); }
+    catch (e) { inhalt.innerHTML = `<section class="mittel"><h1>SENEC-Werte übernehmen</h1><p>Die SENEC-Datei konnte nicht gelesen werden: ${esc(e.message || '')}</p></section>`; return; }
+    if (ansicht() !== 'senec') return;   // inzwischen woanders hin gewechselt
+    if (!datei || !datei.inhalt || !datei.inhalt.monate) {
+      inhalt.innerHTML = `<section class="mittel"><h1>SENEC-Werte übernehmen</h1><p>Noch keine SENEC-Werte im OneDrive gefunden.</p>${anleitung}<a class="knopf" href="#pv">Zurück</a></section>`; return;
+    }
+    const felder = SENEC_FELDER.filter(f => !f[2] || E()[f[2]]);
+    const gleich = (a, b) => a !== undefined && a !== null && Math.abs(a - b) <= 0.5;
+    const zeilen = Object.entries(datei.inhalt.monate).sort(([a], [b]) => a < b ? -1 : 1).map(([k, s]) => {
+      const alt = daten.pv[k] || {};
+      const leer = felder.every(([f]) => alt[f] === undefined || alt[f] === null);
+      const art = leer ? 'neu' : felder.every(([f]) => s[f] === undefined || gleich(alt[f], s[f])) ? 'gleich' : 'abweichend';
+      return { k, s, alt, art };
+    });
+    const neu = zeilen.filter(z => z.art === 'neu'), abw = zeilen.filter(z => z.art === 'abweichend'), gl = zeilen.filter(z => z.art === 'gleich');
+    const zelle = (z, f) => {
+      const n = z.s[f];
+      if (n === undefined) return '<td class="zahl">–</td>';
+      if (z.art === 'abweichend' && !gleich(z.alt[f], n)) return `<td class="zahl abw"><s>${z.alt[f] === undefined ? '–' : fmt(z.alt[f], 1)}</s><br><b>${fmt(n, 1)}</b></td>`;
+      return `<td class="zahl">${fmt(n, 1)}</td>`;
+    };
+    const tabelle = (liste, an) => `<div class="tabellenrahmen"><table class="tabelle"><thead><tr><th></th><th>Monat</th>${felder.map(([, t]) => `<th class="zahl">${t}</th>`).join('')}</tr></thead>
+      <tbody>${liste.map(z => `<tr><td><input type="checkbox" data-sm="${z.k}" ${an ? 'checked' : ''}></td><th>${monatText(z.k)}</th>${felder.map(([f]) => zelle(z, f)).join('')}</tr>`).join('')}</tbody></table></div>`;
+    const abgerufen = datei.inhalt.abgerufen ? new Date(datei.inhalt.abgerufen).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' }) + ' Uhr' : '';
+    inhalt.innerHTML = `<section>
+      <div class="kopfzeile"><h1>SENEC-Werte übernehmen</h1><div class="knopfreihe"><a class="knopf" href="#pv">Zurück</a></div></div>
+      <p class="hinweis">Abgerufen ${abgerufen} · ${zeilen.length} Monate von SENEC · Werte in kWh. Übernommen werden nur angehakte Monate; alle anderen Angaben des Monats (Preise, Auto, Kosten …) bleiben erhalten, die Netzkosten werden wie beim Erfassen neu berechnet, sofern sie nicht von Hand eingetragen sind.</p>
+      ${neu.length ? `<h2>Neue Monate (${neu.length})</h2><p class="hinweis">Noch nicht erfasst – zum Übernehmen vorgeschlagen.</p>${tabelle(neu, true)}` : ''}
+      ${abw.length ? `<h2>Abweichende Monate (${abw.length})</h2><p class="hinweis">Durchgestrichen dein bisheriger Wert, darunter fett der SENEC-Wert. Anhaken, was ersetzt werden soll.</p>
+        <div class="knopfreihe"><button class="knopf" id="snAlle">Alle abweichenden anhaken</button></div>${tabelle(abw, false)}` : ''}
+      ${gl.length ? `<p class="hinweis">${gl.length === 1 ? '1 Monat stimmt' : gl.length + ' Monate stimmen'} bereits überein (Abweichung höchstens 0,5 kWh) und werden nicht angezeigt.</p>` : ''}
+      ${neu.length || abw.length ? '<div class="knopfreihe"><button class="knopf haupt gross" id="snUebernehmen">Angehakte Monate übernehmen</button></div>' : '<p><b>Alles ist bereits auf dem Stand von SENEC.</b></p>'}
+      ${anleitung}
+    </section>`;
+    const zaehlen = () => { const b = $('#snUebernehmen'); if (b) b.textContent = `Angehakte Monate übernehmen (${inhalt.querySelectorAll('[data-sm]:checked').length})`; };
+    inhalt.querySelectorAll('[data-sm]').forEach(c => { c.onchange = zaehlen; });
+    zaehlen();
+    if ($('#snAlle')) $('#snAlle').onclick = () => { abw.forEach(z => { inhalt.querySelector(`[data-sm="${z.k}"]`).checked = true; }); zaehlen(); };
+    if ($('#snUebernehmen')) $('#snUebernehmen').onclick = async () => {
+      const wahl = [...inhalt.querySelectorAll('[data-sm]:checked')].map(c => c.dataset.sm).sort();
+      if (!wahl.length) return melden('Bitte mindestens einen Monat anhaken.', 'fehler');
+      wahl.forEach(k => {
+        const z = zeilen.find(y => y.k === k), alt = daten.pv[k] || {};
+        // neuer Monat: Preise usw. wie beim Erfassen aus dem letzten Monat davor vorbelegen
+        const vorher = Object.keys(daten.pv).filter(x => x < k).sort().pop(), v = vorher ? daten.pv[vorher] : {};
+        const vorgabe = daten.pv[k] ? {} : Object.fromEntries(['arbeitspreis', 'grundpreis', 'einspeiseCent', 'dieselVerbrauch', 'altHeizPreis', 'wirkungsgrad'].filter(f => v[f] !== undefined).map(f => [f, v[f]]));
+        const formelAlt = alt.ausNetz !== undefined && alt.arbeitspreis !== undefined && alt.grundpreis !== undefined ? Math.round((alt.ausNetz * alt.arbeitspreis + alt.grundpreis) * 100) / 100 : null;
+        const haendisch = !!alt.netzkostenHaendisch || (alt.kostenNetz !== undefined && formelAlt !== null && Math.abs(formelAlt - alt.kostenNetz) > 0.011);
+        const x = { ...vorgabe, ...alt };
+        felder.forEach(([f]) => { if (z.s[f] !== undefined) x[f] = z.s[f]; });
+        if (!haendisch && x.ausNetz !== undefined && x.arbeitspreis !== undefined && x.grundpreis !== undefined) x.kostenNetz = Math.round((x.ausNetz * x.arbeitspreis + x.grundpreis) * 100) / 100;
+        daten.pv[k] = x;
+      });
+      if (await speichern(`${wahl.length} Monat${wahl.length === 1 ? '' : 'e'} von SENEC übernommen.`)) location.hash = '#pv';
     };
   }
 

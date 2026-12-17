@@ -181,6 +181,12 @@
       if (r.status === 412 || r.status === 409) throw fehler('KonfliktFehler', 'Ein anderes Gerät hat inzwischen gespeichert.');
       stand = (await pruefen(r, 'Speichern fehlgeschlagen').json()).cTag;
     },
+    /** Beliebige JSON-Datei im App-Ordner lesen (z. B. senec-monate.json vom Abruf-Programm); null, wenn es sie nicht gibt */
+    async dateiLesen(name) {
+      const e = await eintrag(name);
+      if (!e) return null;
+      return { inhalt: JSON.parse(await (await inhalt(e)).text()), geaendert: e.lastModifiedDateTime };
+    },
     /** Sicherungen zum Wiederherstellen: Namen, neueste zuerst */
     sicherungen: () => sicherungenListe(),
     async sicherungLaden(name) {
