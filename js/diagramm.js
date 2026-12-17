@@ -68,16 +68,14 @@
 
     const teile = [];
     teile.push(`<svg viewBox="0 0 ${B} ${H}" class="dia" role="img" xmlns="${NS}">`);
-    // Glanz wie die abgeschrägten Balken in Excel: hell am Rand links/oben, zur Mitte klar, rechts leicht abgedunkelt
+    // Glanz: eckige Balken, links leicht aufgehellt, rechts leicht abgedunkelt, oben eine feine helle Kante
     const glanz = opt.glanz ? 'gl' + Math.random().toString(36).slice(2, 8) : '';
     if (glanz) teile.push(`<defs>
       <linearGradient id="${glanz}" x1="0" x2="1" y1="0" y2="0">
-        <stop offset="0" stop-color="#fff" stop-opacity=".14"/><stop offset=".07" stop-color="#fff" stop-opacity=".06"/>
-        <stop offset=".2" stop-color="#fff" stop-opacity=".30"/><stop offset=".3" stop-color="#fff" stop-opacity=".24"/>
-        <stop offset=".46" stop-color="#fff" stop-opacity=".04"/><stop offset=".6" stop-color="#fff" stop-opacity="0"/>
-        <stop offset=".9" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".12"/></linearGradient>
+        <stop offset="0" stop-color="#fff" stop-opacity=".22"/><stop offset=".45" stop-color="#fff" stop-opacity=".06"/>
+        <stop offset=".75" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".10"/></linearGradient>
       <linearGradient id="${glanz}o" x1="0" x2="0" y1="0" y2="1">
-        <stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>`);
+        <stop offset="0" stop-color="#fff" stop-opacity=".35"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>`);
     // Raster + Achsen
     sl.ticks.forEach(t => {
       teile.push(`<line x1="${L}" x2="${B - R}" y1="${y(t, sl)}" y2="${y(t, sl)}" class="${t === 0 ? 'nulllinie' : 'raster'}"/>`);
@@ -115,7 +113,7 @@
           const x = L + breit * i + breit * 0.11 + gb * gi;
           let a, b;
           if (v >= 0) { a = y(pos + v, sl); b = y(pos, sl); pos += v; } else { a = y(neg, sl); b = y(neg + v, sl); neg += v; }
-          const bw = Math.max(gb - 1, 1), bh = Math.max(b - a, 0.5), rund = glanz ? Math.min(3, bw / 6, bh / 2) : 0;
+          const bw = Math.max(gb - 1, 1), bh = Math.max(b - a, 0.5), rund = 0;
           teile.push(`<rect x="${x.toFixed(1)}" y="${a.toFixed(1)}" width="${bw.toFixed(1)}" height="${bh.toFixed(1)}" rx="${rund.toFixed(1)}" fill="${r.farbe}" data-i="${i}"><title>${esc(opt.balkenText ? opt.balkenText[i] + ' ' : '')}${esc(katText(kat[i]))} – ${esc(r.name)}: ${fmt(v, r.nk)} ${esc(r.einheit || opt.einheit || '')}</title></rect>`);
           if (glanz) {   // Glanzschicht über jedem Teilstück, oben eine helle Kante
             teile.push(`<rect x="${x.toFixed(1)}" y="${a.toFixed(1)}" width="${bw.toFixed(1)}" height="${bh.toFixed(1)}" rx="${rund.toFixed(1)}" fill="url(#${glanz})" pointer-events="none"/>`);
