@@ -17,17 +17,18 @@
   const zufall = n => b64url(crypto.getRandomValues(new Uint8Array(n)));
 
   let profil = 'standard';
-  const sToken = () => 'verbrauch.zugang.' + profil;
+  const sToken = (p = profil) => 'verbrauch.zugang.' + p;
 
   // ---------- Schlüssel (je Profil) ----------
   const dauerhaft = () => !!localStorage.getItem(sToken());
-  const tokenLesen = () => { try { return JSON.parse(localStorage.getItem(sToken()) || sessionStorage.getItem(sToken())); } catch (e) { return null; } };
-  function tokenSetzen(t, merken) {
-    const wo = merken === undefined ? (localStorage.getItem(sToken()) ? localStorage : sessionStorage) : (merken ? localStorage : sessionStorage);
-    localStorage.removeItem(sToken()); sessionStorage.removeItem(sToken());
-    if (t) wo.setItem(sToken(), JSON.stringify(t));
+  const tokenLesen = (p = profil) => { try { return JSON.parse(localStorage.getItem(sToken(p)) || sessionStorage.getItem(sToken(p))); } catch (e) { return null; } };
+  function tokenSetzen(t, merken, p = profil) {
+    const k = sToken(p);
+    const wo = merken === undefined ? (localStorage.getItem(k) ? localStorage : sessionStorage) : (merken ? localStorage : sessionStorage);
+    localStorage.removeItem(k); sessionStorage.removeItem(k);
+    if (t) wo.setItem(k, JSON.stringify(t));
   }
-  async function tokenHolen(felder, merken) {
+  async function tokenHolen(felder, merken, p = profil) {
     let r;
     try {
       r = await fetch(CFG.anmeldung + 'token', { method: 'POST', body: new URLSearchParams({ client_id: CFG.appId, scope: UMFANG, ...felder }) });
@@ -37,18 +38,18 @@
       if (r.status >= 500 || r.status === 429) throw fehler('NetzFehler', 'Die Microsoft-Anmeldung ist gerade nicht erreichbar.');
       throw fehler('AnmeldungFehler', 'Die Anmeldung ist abgelaufen.');
     }
-    const alt = tokenLesen() || {};
-    tokenSetzen({ zugriff: j.access_token, bis: Date.now() + (j.expires_in - 120) * 1000, erneuern: j.refresh_token || alt.erneuern }, merken);
+    const alt = tokenLesen(p) || {};
+    tokenSetzen({ zugriff: j.access_token, bis: Date.now() + (j.expires_in - 120) * 1000, erneuern: j.refresh_token || alt.erneuern }, merken, p);
     return j.access_token;
   }
-  let laufend = null;
-  async function zugriff(erzwingen) {
-    const t = tokenLesen();
+  const laufend = {};   // laufende Erneuerung je Profil
+  async function zugriff(erzwingen, p = profil) {
+    const t = tokenLesen(p);
     if (!t) throw fehler('AnmeldungFehler', 'Bitte anmelden.');
     if (!erzwingen && t.zugriff && t.bis > Date.now()) return t.zugriff;
     if (!t.erneuern) throw fehler('AnmeldungFehler', 'Die Anmeldung ist abgelaufen.');
-    laufend = laufend || tokenHolen({ grant_type: 'refresh_token', refresh_token: t.erneuern }).finally(() => { laufend = null; });
-    return laufend;
+    laufend[p] = laufend[p] || tokenHolen({ grant_type: 'refresh_token', refresh_token: t.erneuern }, undefined, p).finally(() => { delete laufend[p]; });
+    return laufend[p];
   }
 
   // ---------- Anmeldung ----------
@@ -105,18 +106,18 @@
 
   // ---------- Dateien im App-Ordner ----------
   const pfad = p => ':/' + p.split('/').map(encodeURIComponent).join('/');
-  async function graph(adresse, opt = {}, zweiterVersuch) {
-    const schluessel = await zugriff(zweiterVersuch);
+  async function graph(adresse, opt = {}, zweiterVersuch, p = profil) {
+    const schluessel = await zugriff(zweiterVersuch, p);
     let r;
     try { r = await fetch(adresse.startsWith('http') ? adresse : CFG.graph + adresse, { cache: 'no-store', ...opt, headers: { ...opt.headers, Authorization: 'Bearer ' + schluessel } }); }
     catch (e) { throw fehler('NetzFehler', 'OneDrive ist nicht erreichbar. Bitte die Internetverbindung prüfen.'); }
-    if (r.status === 401 && !zweiterVersuch) return graph(adresse, opt, true);
+    if (r.status === 401 && !zweiterVersuch) return graph(adresse, opt, true, p);
     if (r.status === 401) throw fehler('AnmeldungFehler', 'Die Anmeldung ist abgelaufen.');
     return r;
   }
   const pruefen = (r, was) => { if (!r.ok) throw new Error(`${was} (OneDrive-Fehler ${r.status}).`); return r; };
-  async function eintrag(p) {
-    const r = await graph(pfad(p));
+  async function eintrag(p, prof = profil) {
+    const r = await graph(pfad(p), {}, false, prof);
     if (r.status === 404) return null;
     return pruefen(r, `„${p}“ konnte nicht gelesen werden`).json();
   }
@@ -184,6 +185,13 @@
     /** Beliebige JSON-Datei im App-Ordner lesen (z. B. senec-monate.json vom Abruf-Programm); null, wenn es sie nicht gibt */
     async dateiLesen(name) {
       const e = await eintrag(name);
+      if (!e) return null;
+      return { inhalt: JSON.parse(await (await inhalt(e)).text()), geaendert: e.lastModifiedDateTime };
+    },
+    /** Dieselbe Datei aus dem App-Ordner eines anderen Datenbestands dieses Geräts (z. B. 1KOMMA5°-Abruf am PC des Sohnes für die Daten des Vaters); null, wenn dort nicht angemeldet oder nicht vorhanden */
+    async dateiLesenBei(prof, name) {
+      if (!tokenLesen(prof)) return null;
+      const e = await eintrag(name, prof);
       if (!e) return null;
       return { inhalt: JSON.parse(await (await inhalt(e)).text()), geaendert: e.lastModifiedDateTime };
     },

@@ -1045,6 +1045,21 @@
   const CLOUD_FELDER = [['ausPV', 'aus PV'], ['ausSpeicher', 'aus Speicher', 'speicher'], ['ausNetz', 'aus Netz'], ['verbrauch', 'Verbrauch'], ['inSpeicher', 'in Speicher', 'speicher'], ['insNetz', 'ins Netz'], ['wpVerbrauch', 'Verbrauch WP', 'waermepumpe']];
   let senecOffen = 0;   // abweichende, noch nicht entschiedene Monate (für den Hinweis auf Start- und PV-Seite)
 
+  /**
+   * Abruf-Datei des Anbieters suchen: im eigenen OneDrive-App-Ordner und in denen der anderen Datenbestände dieses Geräts
+   * (z. B. „Daten Vater“ in der App, der 1KOMMA5°-Abruf lief aber am PC des Sohnes und liegt in dessen OneDrive). Die neueste zählt.
+   */
+  async function anbieterDatei(an) {
+    const gefunden = [];
+    const eigene = await window.OneDrive.dateiLesen(an.datei);
+    if (eigene) gefunden.push(eigene);
+    for (const x of S.profile().filter(y => y.quelle === 'onedrive' && y.id !== S.aktiv().id)) {
+      try { const d = await window.OneDrive.dateiLesenBei(x.id, an.datei); if (d) gefunden.push({ ...d, von: x.name }); } catch (e) { /* dort nicht angemeldet / offline */ }
+    }
+    const zeit = d => (d.inhalt && d.inhalt.abgerufen) || d.geaendert || '';
+    return gefunden.filter(d => d.inhalt && d.inhalt.monate).sort((a, b) => zeit(a) < zeit(b) ? 1 : -1)[0] || null;
+  }
+
   /** Datei des Anbieters mit dem Datenbestand vergleichen: neue, abweichende (offen / früher abgelehnt) und gleiche Monate */
   function senecAuswerten(datei) {
     const monate = datei.inhalt.monate;
@@ -1096,8 +1111,9 @@
     senecLaeuft = true;
     try {
       const an = A();
-      const datei = await window.OneDrive.dateiLesen(an.datei);
-      if (!daten || A() !== an || !datei || !datei.inhalt || !datei.inhalt.monate) return;
+      const profilVorher = S.aktiv().id;
+      const datei = await anbieterDatei(an);
+      if (!daten || A() !== an || S.aktiv().id !== profilVorher || !datei || !datei.inhalt || !datei.inhalt.monate) return;
       const a = senecAuswerten(datei);
       const vorher = senecOffen;
       senecOffen = a.abw.length;
@@ -1127,7 +1143,7 @@
       inhalt.innerHTML = `<section class="mittel"><h1>${titel}</h1><p>Das geht nur bei Datenbeständen im OneDrive.</p></section>`; return;
     }
     let datei;
-    try { datei = await window.OneDrive.dateiLesen(an.datei); }
+    try { datei = await anbieterDatei(an); }
     catch (e) { inhalt.innerHTML = `<section class="mittel"><h1>${titel}</h1><p>Die ${n}-Datei konnte nicht gelesen werden: ${esc(e.message || '')}</p></section>`; return; }
     if (ansicht() !== 'senec') return;   // inzwischen woanders hin gewechselt
     if (!datei || !datei.inhalt || !datei.inhalt.monate) {
@@ -1149,7 +1165,7 @@
     const abgerufen = datei.inhalt.abgerufen ? new Date(datei.inhalt.abgerufen).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' }) + ' Uhr' : '';
     inhalt.innerHTML = `<section>
       <div class="kopfzeile"><h1>${titel}</h1><div class="knopfreihe"><a class="knopf" href="#pv">Zurück</a></div></div>
-      <p class="hinweis">Abgerufen ${abgerufen} · ${zeilen.length} Monate von ${n} · Werte in kWh. Übernommen werden nur angehakte Monate; alle anderen Angaben des Monats (Preise, Auto, Kosten …) bleiben erhalten, die Netzkosten werden wie beim Erfassen neu berechnet, sofern sie nicht von Hand eingetragen sind.</p>
+      <p class="hinweis">Abgerufen ${abgerufen}${datei.von ? ` (Abruf-Datei aus dem OneDrive von „${esc(datei.von)}“)` : ''} · ${zeilen.length} Monat${zeilen.length === 1 ? '' : 'e'} von ${n} ·Werte in kWh. Übernommen werden nur angehakte Monate; alle anderen Angaben des Monats (Preise, Auto, Kosten …) bleiben erhalten, die Netzkosten werden wie beim Erfassen neu berechnet, sofern sie nicht von Hand eingetragen sind.</p>
       ${neu.length ? `<h2>Neue Monate (${neu.length})</h2><p class="hinweis">Noch nicht erfasst – zum Übernehmen vorgeschlagen.</p>${tabelle(neu, true)}` : ''}
       ${abw.length ? `<h2>Abweichende Monate (${abw.length})</h2><p class="hinweis">Durchgestrichen dein bisheriger Wert, darunter fett der ${n}-Wert. Anhaken, was ersetzt werden soll.
         Was du nicht anhakst, behält deinen Wert und wird nicht wieder vorgelegt – erst, wenn ${n} für den Monat einmal andere Zahlen liefert.</p>
