@@ -261,3 +261,5 @@ svg.dia.torte { max-width: 300px; margin: 0 auto; }
 /* Wallbox-Vergleich (PV-Seite): scrollt in sich, Kopf und Summe bleiben stehen */
 .tabelle thead th.zahl { text-align: right; }
 #pvWb tfoot th, #pvWb tfoot td { position: sticky; bottom: 0; }
+/* Gruppentrennlinie nicht am linken Tabellenrand (Verträge: „Zeitraum“ ist die erste Spalte) */
+.tabelle.grp tr > .gs:first-child { border-left: 0; box-shadow: none; }
