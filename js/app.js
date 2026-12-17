@@ -849,16 +849,18 @@
     const ausrichten = () => {
       // Monate und Alle Jahre: gleiche Spaltenbreiten, damit die Spalten genau übereinanderstehen
       const ts = ['#pvMon table', '#pvJahre table'].map(s => inhalt.querySelector(s)).filter(Boolean);
-      ts.forEach(t => { const cg = t.querySelector('colgroup'); if (cg) cg.remove(); t.style.tableLayout = t.style.width = ''; });
+      // natürliche Breiten messen (Tabelle nicht auf 100 % gestreckt), dann auf die volle Breite verteilen
+      ts.forEach(t => { const cg = t.querySelector('colgroup'); if (cg) cg.remove(); t.style.tableLayout = ''; t.style.width = 'auto'; });
+      if (ts.length !== 2) ts.forEach(t => { t.style.width = ''; });
       if (ts.length === 2) {
         const b = ts.map(t => [...t.querySelectorAll('thead tr:nth-child(2) th')].map(th => th.getBoundingClientRect().width));
-        const w = b[0].map((x, i) => Math.max(x, b[1][i] || 0));
+        const w = b[0].map((x, i) => Math.max(x, b[1][i] || 0) + 6);   // etwas Reserve (Ränder der Spaltengruppen, Rundung)
         const summe = w.reduce((s, x) => s + x, 0), passt = summe <= ts[0].parentElement.clientWidth + 1;
         ts.forEach(t => {
           const cg = document.createElement('colgroup');
           cg.innerHTML = w.map(x => `<col style="width:${passt ? (x / summe * 100).toFixed(3) + '%' : Math.ceil(x) + 'px'}">`).join('');
           t.prepend(cg); t.style.tableLayout = 'fixed';
-          if (!passt) t.style.width = Math.ceil(summe) + 'px';
+          t.style.width = passt ? '' : Math.ceil(summe) + 'px';
         });
       }
       // Wallbox-Vergleich in sich scrollbar bis zum unteren Fensterrand, damit die Seite selbst nicht scrollen muss
