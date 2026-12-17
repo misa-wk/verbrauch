@@ -160,12 +160,14 @@ input.ref { background: #f3f6f5 !important; color: var(--grau) !important; }
 .tabelle.grp tbody tr:hover td, .tabelle.grp tbody tr:hover th { background-color: #e8f3ee; }
 .tabelle.grp tbody tr.vorjahr td, .tabelle.grp tbody tr.vorjahr th { color: var(--grau); background-color: #f3f4f5; }
 .tabelle.grp td.st { width: 1%; padding-left: .2em; }
-.g-bezug  { --gf: #2f7ed8; --gh: #e6eff9; --gt: rgba(47,126,216,.035); }
-.g-verw   { --gf: #188c6a; --gh: #dcf2e9; --gt: rgba(24,140,106,.035); }
-.g-wp     { --gf: #e67e22; --gh: #fcefe2; --gt: rgba(230,126,34,.04); }
+/* Farben wie in den PV-Diagrammen: Bezug gelb (aus PV), Verwendung orange, Wärmepumpe grün, Einsparung dunkelgrün */
+.g-bezug  { --gf: #f2a500; --gh: #fdf6e4; --gt: rgba(251,173,17,.035); }
+.g-verw   { --gf: #f5750b; --gh: #fdefe4; --gt: rgba(245,117,11,.03); }
+.g-wp     { --gf: #76ae2c; --gh: #eef5e6; --gt: rgba(118,174,44,.035); }
 .g-auto   { --gf: #8e44ad; --gh: #f1e8f5; --gt: rgba(142,68,173,.035); }
 .g-kosten { --gf: #d9534f; --gh: #fbe9e8; --gt: rgba(217,83,79,.035); }
-.g-einsp  { --gf: #7a6fc0; --gh: #ecebf7; --gt: rgba(122,111,192,.045); }
+.g-einsp  { --gf: #188c6a; --gh: #dcf2e9; --gt: rgba(24,140,106,.035); }
+.gruppe.farbig.g-bezug legend { color: #3d2a00; }   /* weiße Schrift wäre auf Gelb schlecht lesbar */
 .liste { padding-left: 1.2em; } .liste li { margin: .3em 0; }
 
 /* Umschalter, Chips */

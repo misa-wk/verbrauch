@@ -1276,7 +1276,7 @@
     haus: '#f5750b', inSpeicher: '#1f4a7f', insNetz: '#7f7f7f',
     wpVerbrauch: '#76ae2c', wpWaerme: '#ff0000',
     zuhause: '#993300', ladesaeule: '#8f77ad', km: '#92d050',
-    kAnlage: '#c00000', kNetz: '#262626', kLS: '#643969',
+    kAnlage: '#c00000', kNetz: '#9a9a9a', kLS: '#643969',
     eHaus: '#f5750b', eWP: '#76ae2c', eAuto: '#27c3bf', eEinsp: '#ffd85b', amortisierung: '#ff3300', diesel: '#8d8351'
   };
   function pvGruppen() {
