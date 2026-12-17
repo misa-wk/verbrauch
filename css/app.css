@@ -258,3 +258,6 @@ svg.dia.torte { max-width: 300px; margin: 0 auto; }
 @media (max-width: 420px) { .kacheln { grid-template-columns: 1fr; } }
 .senec-hinweis { background: #fff4d6; border: 1px solid #e8c766; border-radius: 8px; padding: .6em 1em; margin: 0 0 1em; }
 .senec-hinweis a { font-weight: 600; }
+/* Wallbox-Vergleich (PV-Seite): scrollt in sich, Kopf und Summe bleiben stehen */
+.tabelle thead th.zahl { text-align: right; }
+#pvWb tfoot th, #pvWb tfoot td { position: sticky; bottom: 0; }

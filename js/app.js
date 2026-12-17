@@ -838,14 +838,38 @@
         <div class="kachel" style="--farbe:${F.anlage}"><div class="k-titel">Anlage / eingespart</div><div class="k-wert">${eur(a.einsparung)}</div><div class="k-unter">von ${eur(a.kosten)}</div></div>
       </div>
       <h2>Monate ${j}</h2>
-      <div class="tabellenrahmen"><table class="tabelle pv grp"><thead><tr><th></th>${kopf1}</tr><tr><th>Monat</th>${kopf2}</tr></thead><tbody>${zeilen}</tbody><tfoot>${summe}</tfoot></table></div>
+      <div class="tabellenrahmen" id="pvMon"><table class="tabelle pv grp"><thead><tr><th></th>${kopf1}</tr><tr><th>Monat</th>${kopf2}</tr></thead><tbody>${zeilen}</tbody><tfoot>${summe}</tfoot></table></div>
       <h2>Alle Jahre</h2>
-      <div class="tabellenrahmen"><table class="tabelle pv grp"><thead><tr><th></th>${kopf1}</tr><tr><th>Jahr</th>${kopf2}</tr></thead><tbody>${jahrZeilen}</tbody></table></div>
-      ${e.wallbox || e.eauto ? wallboxVergleich() : ''}
+      <div class="tabellenrahmen" id="pvJahre"><table class="tabelle pv grp"><thead><tr><th></th>${kopf1}</tr><tr><th>Jahr</th>${kopf2}</tr></thead><tbody>${jahrZeilen}</tbody></table></div>
       <p class="hinweis">Einsparung wie in der Excel-Tabelle: Haus = (Verbrauch − Auto zu Hause) × Arbeitspreis + Grundpreis − anteilige Netzkosten; Wärmepumpe = alte Heizung × Wirkungsgrad × Preis − anteilige Netzkosten; Auto = gefahrene km × Diesel-l/100 km × Dieselpreis − anteilige Netzkosten − Ladesäule; dazu die Einspeisevergütung.</p>
+      ${e.wallbox || e.eauto ? wallboxVergleich() : ''}
     </section>`;
     $('#pJahr').onchange = ev => { ui.pvJahr = Number(ev.target.value); ansichtPV(); };
     inhalt.querySelectorAll('[data-j]').forEach(x => { x.onclick = ev => { ev.preventDefault(); ui.pvJahr = Number(x.dataset.j); ansichtPV(); }; });
+    const ausrichten = () => {
+      // Monate und Alle Jahre: gleiche Spaltenbreiten, damit die Spalten genau übereinanderstehen
+      const ts = ['#pvMon table', '#pvJahre table'].map(s => inhalt.querySelector(s)).filter(Boolean);
+      ts.forEach(t => { const cg = t.querySelector('colgroup'); if (cg) cg.remove(); t.style.tableLayout = t.style.width = ''; });
+      if (ts.length === 2) {
+        const b = ts.map(t => [...t.querySelectorAll('thead tr:nth-child(2) th')].map(th => th.getBoundingClientRect().width));
+        const w = b[0].map((x, i) => Math.max(x, b[1][i] || 0));
+        const summe = w.reduce((s, x) => s + x, 0), passt = summe <= ts[0].parentElement.clientWidth + 1;
+        ts.forEach(t => {
+          const cg = document.createElement('colgroup');
+          cg.innerHTML = w.map(x => `<col style="width:${passt ? (x / summe * 100).toFixed(3) + '%' : Math.ceil(x) + 'px'}">`).join('');
+          t.prepend(cg); t.style.tableLayout = 'fixed';
+          if (!passt) t.style.width = Math.ceil(summe) + 'px';
+        });
+      }
+      // Wallbox-Vergleich in sich scrollbar bis zum unteren Fensterrand, damit die Seite selbst nicht scrollen muss
+      const wb = $('#pvWb');
+      if (wb) {
+        wb.style.maxHeight = '';
+        if (window.innerWidth > 700) wb.style.maxHeight = Math.max(120, window.innerHeight - (wb.getBoundingClientRect().top + window.scrollY) - 18) + 'px';
+      }
+    };
+    ausrichten();
+    window.onresize = () => { clearTimeout(ui.pNeu); ui.pNeu = setTimeout(() => { if (ansicht() === 'pv') ausrichten(); }, 150); };
   }
 
   // ------------------------------------------------------------------ Referenzwerte je Jahr
@@ -1214,7 +1238,7 @@
     const d = ss - se;
     return `<h2>Wallbox: Zähler und ${n}</h2>
       <p class="hinweis">Zum Vergleich, ob du später auf die ${n}-Werte umstellen kannst. Gerechnet wird weiter mit deinem Wallbox-Zähler. Abweichung = ${n} − Zähler; gelb hinterlegt, wenn ein Monat um mehr als 5 % (und mehr als 5 kWh) abweicht.</p>
-      <div class="tabellenrahmen"><table class="tabelle"><thead><tr><th>Monat</th><th class="zahl">dein Zähler kWh</th><th class="zahl">${n} kWh</th><th class="zahl">Abweichung kWh</th><th class="zahl">Abweichung</th></tr></thead>
+      <div class="tabellenrahmen rollen" id="pvWb"><table class="tabelle"><thead><tr><th>Monat</th><th class="zahl">dein Zähler kWh</th><th class="zahl">${n} kWh</th><th class="zahl">Abweichung kWh</th><th class="zahl">Abweichung</th></tr></thead>
       <tbody>${zeilen}</tbody><tfoot><tr><th>${ms.length} Monat${ms.length === 1 ? '' : 'e'}</th><td class="zahl">${fmt(se, 1)}</td><td class="zahl">${fmt(ss, 1)}</td><td class="zahl">${d > 0 ? '+' : ''}${fmt(d, 1)}</td><td class="zahl">${d > 0 ? '+' : ''}${pzt(ss, se)}</td></tr></tfoot></table></div>`;
   }
 
