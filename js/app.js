@@ -830,7 +830,7 @@
     const jahrZeilen = js.map(x => { const s = R.pvJahr(v, x); return `<tr><th><a href="#" data-j="${x}">${x}</a></th>${zellen({ e: s.e, r: s.r, ergebnis: s.ergebnis }, true)}</tr>`; }).join('');
     const a = R.amortisation(v);
     inhalt.innerHTML = `<section>
-      <div class="kopfzeile"><h1>Photovoltaik ${jahresAuswahl('pJahr', j, js)}</h1><div class="knopfreihe"><a class="knopf" href="#referenz?j=${j}">Referenzwerte ${j}</a>${A() && S.aktiv().quelle === 'onedrive' ? `<a class="knopf" href="#senec">${A().name}-Werte übernehmen …</a>` : ''}<a class="knopf haupt" href="#pvmonat?m=${vorschlagMonat()}">Monat erfassen</a></div></div>
+      <div class="kopfzeile"><h1>Photovoltaik ${jahresAuswahl('pJahr', j, js)}</h1><div class="knopfreihe"><a class="knopf" href="#referenz?j=${j}">Referenzwerte ${j}</a>${AU() && S.aktiv().quelle === 'onedrive' ? `<a class="knopf" href="#senec">${A().name}-Werte übernehmen …</a>` : ''}<a class="knopf haupt" href="#pvmonat?m=${vorschlagMonat()}">Monat erfassen</a></div></div>
       ${referenzHinweis()}
       <div class="kacheln">
         <div class="kachel" style="--farbe:${F.ergebnis}"><div class="k-titel">Amortisierung in</div><div class="k-wert">${R.dauerText(a.rest)}</div><div class="k-unter">${a.ab ? 'voraussichtlich ' + monatText(a.ab) : ''}</div></div>
@@ -1066,6 +1066,15 @@
   };
   /** gewählter Anbieter (Einstellungen → Ausstattung) oder null */
   const A = () => (daten && E().pv && ANBIETER[E().pvAnbieter]) || null;
+  /**
+   * Übernahme vom Anbieter auf diesem Gerät erlaubt? (Einstellung je Gerät und Datenbestand, nicht in den Daten:
+   * z. B. „Daten Vater“ am PC des Sohnes nur ansehen, der Vater ruft an seinem PC selbst ab.) Vorgabe: an.
+   */
+  const anbieterSchluessel = () => 'verbrauch.anbieterUebernahme.' + (S.aktiv() ? S.aktiv().id : '');
+  const anbieterAufGeraet = () => localStorage.getItem(anbieterSchluessel()) !== 'aus';
+  const anbieterAufGeraetSetzen = an => { if (an) localStorage.removeItem(anbieterSchluessel()); else localStorage.setItem(anbieterSchluessel(), 'aus'); };
+  /** Anbieter, dessen Werte hier übernommen werden dürfen, oder null */
+  const AU = () => (A() && anbieterAufGeraet() ? A() : null);
   /** beim Anbieter gemerkte Werte: Wallbox zum Vergleich, abgelehnte Monate */
   const AD = () => daten[A().ablage] || {};
   const CLOUD_FELDER = [['ausPV', 'aus PV'], ['ausSpeicher', 'aus Speicher', 'speicher'], ['ausNetz', 'aus Netz'], ['verbrauch', 'Verbrauch'], ['inSpeicher', 'in Speicher', 'speicher'], ['insNetz', 'ins Netz'], ['wpVerbrauch', 'Verbrauch WP', 'waermepumpe']];
@@ -1133,7 +1142,7 @@
    */
   let senecLaeuft = false;
   async function senecAutomatisch() {
-    if (senecLaeuft || !daten || !A() || !S.aktiv() || S.aktiv().quelle !== 'onedrive' || !window.OneDrive || ansicht() === 'senec') return;
+    if (senecLaeuft || !daten || !AU() || !S.aktiv() || S.aktiv().quelle !== 'onedrive' || !window.OneDrive || ansicht() === 'senec') return;
     senecLaeuft = true;
     try {
       const an = A();
@@ -1152,12 +1161,16 @@
     finally { senecLaeuft = false; }
   }
   function senecHinweis() {
-    if (!senecOffen || !A() || !['start', 'pv'].includes(ansicht())) return;
+    if (!senecOffen || !AU() || !['start', 'pv'].includes(ansicht())) return;
     inhalt.insertAdjacentHTML('afterbegin', `<p class="senec-hinweis">${A().name} liefert für ${senecOffen === 1 ? 'einen Monat' : senecOffen + ' Monate'} andere Werte als eingetragen. <a href="#senec">Ansehen und entscheiden</a></p>`);
   }
 
   async function ansichtSenec() {
     const an = A();
+    if (an && !anbieterAufGeraet()) {
+      inhalt.innerHTML = `<section class="mittel"><h1>${an.name}-Werte übernehmen</h1><p>Auf diesem Gerät werden für „${esc(S.aktiv().name)}“ keine Werte von ${an.name} übernommen.
+        Einschalten in den <a href="#einstellungen">Einstellungen</a> unter „Ausstattung“: „Werte vom Anbieter auf diesem Gerät übernehmen“.</p><a class="knopf" href="#pv">Zurück</a></section>`; return;
+    }
     if (!an) {
       inhalt.innerHTML = `<section class="mittel"><h1>Werte vom Stromspeicher übernehmen</h1><p>In den <a href="#einstellungen">Einstellungen</a> unter „Ausstattung“ ist kein Anbieter (SENEC oder 1KOMMA5°) ausgewählt.</p></section>`; return;
     }
@@ -1407,6 +1420,8 @@
           <option value="">– keinem (alles von Hand eintragen) –</option>
           ${Object.entries(ANBIETER).map(([k, x]) => `<option value="${k}" ${e.pvAnbieter === k ? 'selected' : ''}>${x.name}</option>`).join('')}
         </select></label>
+        <div id="eAbrufFeld"><label class="haken"><input type="checkbox" id="eAbruf" ${anbieterAufGeraet() ? 'checked' : ''}> Werte vom Anbieter auf diesem Gerät übernehmen</label>
+          <p class="hinweis">Gilt nur für dieses Gerät und diesen Datenbestand. Ohne Haken kann man hier die Daten ansehen und von Hand ändern, aber es werden keine Werte vom Anbieter übernommen – z. B. wenn du die Daten eines anderen nur ansehen willst, der selbst abruft.</p></div>
         <label class="feld">Kilometerstand bei Beginn der Aufzeichnung (E-Auto)<input id="eKm" inputmode="decimal" value="${esc(eingabeWert(e.kmStart))}"></label>
         <div class="zwei"><label class="feld">Postleitzahl (für den Strompreisvergleich)<input id="ePlz" inputmode="numeric" value="${esc(e.plz || '')}"></label>
         <label class="feld">Ort<input id="eOrt" value="${esc(e.ort || '')}"></label></div>
@@ -1422,6 +1437,7 @@
     const uebernehmen = () => {
       inhalt.querySelectorAll('[data-e]').forEach(c => { e[c.dataset.e] = c.checked; });
       e.pvAnbieter = $('#eAnbieter').value;
+      anbieterAufGeraetSetzen($('#eAbruf').checked);
       inhalt.querySelectorAll('[data-zv]').forEach(c => { const z = zaehler(c.dataset.zv); if (c.checked) delete z.aus; else z.aus = true; });
       const km = zahlLesen($('#eKm').value); e.kmStart = Number.isNaN(km) ? e.kmStart : km;
       e.plz = $('#ePlz').value.trim(); e.ort = $('#eOrt').value.trim();
@@ -1441,8 +1457,13 @@
       tr.hidden = !!c && !c.checked;
     });
     // Anbieter-Auswahl nur bei PV-Anlage
-    const anbieterSicht = () => { $('#eAnbieterFeld').hidden = !inhalt.querySelector('input[data-e="pv"]').checked; };
+    const anbieterSicht = () => {
+      const pvAn = inhalt.querySelector('input[data-e="pv"]').checked;
+      $('#eAnbieterFeld').hidden = !pvAn;
+      $('#eAbrufFeld').hidden = !pvAn || !$('#eAnbieter').value;
+    };
     inhalt.querySelector('input[data-e="pv"]').addEventListener('change', anbieterSicht);
+    $('#eAnbieter').addEventListener('change', anbieterSicht);
     anbieterSicht();
     inhalt.querySelectorAll('[data-e], [data-zv]').forEach(c => c.addEventListener('change', zeilenSicht));
     zeilenSicht();
