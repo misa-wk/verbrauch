@@ -857,11 +857,17 @@
       ['Bezug', [['ausPV', 'aus PV'], ...(e.speicher ? [['ausSpeicher', 'aus Speicher']] : []), ['ausNetz', 'aus Netz']]],
       ['Verwendung', [['verbrauch', 'Verbrauch'], ...(e.speicher ? [['inSpeicher', 'in Speicher']] : []), ['insNetz', 'ins Netz'], ['r.autarkie', 'Autarkie']]],
       ...(e.waermepumpe ? [['Wärmepumpe', [['wpVerbrauch', 'Verbrauch'], ['wpWaerme', 'Wärme'], ['altHeizVerbrauch', 'alte Heiz.']]]] : []),
-      ...(e.eauto ? [['Auto', [['r.autoGesamt', 'geladen'], ['autoZuhause', 'zu Hause'], ['autoLadesaeule', 'Ladesäule'], ['r.gefKm', 'km'], ['r.vb100', 'kWh/100km']]]] : []),
+      ...(e.eauto ? [['Auto', [['r.autoGesamt', 'geladen'], ['autoZuhause', 'zu Hause'], ['autoLadesaeule', 'Ladesäule'], ['r.gefKm', 'km'], ['r.vb100', 'kWh/100km'], ['dieselpreis', 'Diesel €/l']]]] : []),
       ['Kosten €', [['kostenAnlage', 'Anlage'], ['kostenNetz', 'Netz'], ...(e.eauto ? [['kostenLadesaeule', 'Ladesäule']] : [])]],
       ['Einsparung €', [['r.eHaus', 'Haus'], ...(e.waermepumpe ? [['r.eWP', 'WP']] : []), ...(e.eauto ? [['r.eAuto', 'Auto']] : []), ['r.eEinsp', 'Einsp.V.'], ['r.eGesamt', 'Gesamt'], ['ergebnis', 'Ergebnis']]]
     ];
+    // Dieselpreis: in den Summenzeilen der Durchschnitt der Monate mit Preis (nicht die Summe)
+    const dieselMittel = jahr => {
+      const w = Object.keys(daten.pv).filter(k => k.startsWith(jahr + '-')).map(k => Number(daten.pv[k].dieselpreis)).filter(x => x > 0);
+      return w.length ? w.reduce((s, x) => s + x, 0) / w.length : null;
+    };
     const wert = (x, f) => {
+      if (f === 'dieselpreis') return fmt('diesel' in x ? x.diesel : Number(x.e.dieselpreis) > 0 ? Number(x.e.dieselpreis) : null, 3);
       const n = f.startsWith('r.') ? x.r[f.slice(2)] : f === 'ergebnis' ? x.ergebnis : x.e[f];
       if (f === 'r.autarkie') return pz(n);
       if (f.startsWith('r.e') || f === 'ergebnis' || f.startsWith('kosten')) return fmt(n, 2);
@@ -880,8 +886,8 @@
       return `<tr><th><a href="#pvmonat?m=${k}">${mn}</a></th>${x ? zellen(x, true) : `<td colspan="${sp.reduce((s, [, l]) => s + l.length, 0)}" class="leer gs"><a href="#pvmonat?m=${k}">erfassen</a></td>`}</tr>`;
     }).join('');
     const sj = R.pvJahr(v, j);
-    const summe = ms.length ? `<tr><th>Gesamt ${j}</th>${zellen({ e: sj.e, r: sj.r, ergebnis: sj.ergebnis }, true)}</tr>` : '';
-    const jahrZeilen = js.map(x => { const s = R.pvJahr(v, x); return `<tr><th><a href="#" data-j="${x}">${x}</a></th>${zellen({ e: s.e, r: s.r, ergebnis: s.ergebnis }, true)}</tr>`; }).join('');
+    const summe = ms.length ? `<tr><th>Gesamt ${j}</th>${zellen({ e: sj.e, r: sj.r, ergebnis: sj.ergebnis, diesel: dieselMittel(j) }, true)}</tr>` : '';
+    const jahrZeilen = js.map(x => { const s = R.pvJahr(v, x); return `<tr><th><a href="#" data-j="${x}">${x}</a></th>${zellen({ e: s.e, r: s.r, ergebnis: s.ergebnis, diesel: dieselMittel(x) }, true)}</tr>`; }).join('');
     const a = R.amortisation(v);
     inhalt.innerHTML = `<section>
       <div class="kopfzeile"><h1>Photovoltaik ${jahresAuswahl('pJahr', j, js)}</h1><div class="knopfreihe"><a class="knopf" href="#referenz?j=${j}">Referenzwerte ${j}</a>${AU() && S.aktiv().quelle === 'onedrive' ? `<a class="knopf" href="#senec">${A().name}-Werte übernehmen …</a>` : ''}<a class="knopf haupt" href="#pvmonat?m=${vorschlagMonat()}">Monat erfassen</a></div></div>
