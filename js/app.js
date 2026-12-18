@@ -1043,6 +1043,7 @@
     const pv = vorher ? daten.pv[vorher] : {};
     const vorjahr = daten.pv[R.verschieben(k, -12)] || {};   // Referenzwert alte Heizung: gleicher Monat im Vorjahr
     const vorgabe = { wirkungsgrad: 1, dieselVerbrauch: pv.dieselVerbrauch || 8, einspeiseCent: pv.einspeiseCent || 8, arbeitspreis: pv.arbeitspreis, grundpreis: pv.grundpreis, altHeizPreis: pv.altHeizPreis,
+      ...(E().eauto && dieselADAC && typeof dieselADAC[k] === 'number' ? { dieselpreis: dieselADAC[k] } : {}),   // Monatsdurchschnitt laut ADAC
       ...(E().waermepumpe && vorjahr.altHeizVerbrauch ? { altHeizVerbrauch: vorjahr.altHeizVerbrauch } : {}) };
     // Referenzwerte des Jahres haben Vorrang (wie in Excel: im Monatsformular gesperrt)
     const { j: kj, m: km } = R.teile(k);
@@ -1196,7 +1197,8 @@
    */
   let senecLaeuft = false;
   async function senecAutomatisch() {
-    if (senecLaeuft || !daten || !AU() || !S.aktiv() || S.aktiv().quelle !== 'onedrive' || !window.OneDrive || ansicht() === 'senec') return;
+    await dieselAutomatisch();
+    if (senecLaeuft ||!daten || !AU() || !S.aktiv() || S.aktiv().quelle !== 'onedrive' || !window.OneDrive || ansicht() === 'senec') return;
     senecLaeuft = true;
     try {
       const an = A();
@@ -1213,6 +1215,30 @@
       } else if (vorher !== senecOffen && ['start', 'pv'].includes(ansicht())) zeigen();
     } catch (e) { /* offline oder keine Datei – egal */ }
     finally { senecLaeuft = false; }
+  }
+  /**
+   * Dieselpreis (Monatsdurchschnitt laut ADAC) aus dieselpreise.json – die legt „Dieselpreis_abrufen.ps1“ am PC ab.
+   * Nur mit E-Auto; eingetragen wird nur, wo noch kein Dieselpreis steht (eigene Werte bleiben unangetastet).
+   */
+  const DIESEL_MERKEN = 'verbrauch.dieselpreise';
+  let dieselADAC = (() => { try { return JSON.parse(localStorage.getItem(DIESEL_MERKEN) || 'null'); } catch (e) { return null; } })();
+  const dieselFehlt = p => p.dieselpreis === undefined || p.dieselpreis === null || p.dieselpreis === '';
+  let dieselLaeuft = false;
+  async function dieselAutomatisch() {
+    if (dieselLaeuft || !daten || !E().eauto || !S.aktiv() || S.aktiv().quelle !== 'onedrive' || !window.OneDrive) return;
+    dieselLaeuft = true;
+    try {
+      const profilVorher = S.aktiv().id;
+      const datei = await anbieterDatei({ datei: 'dieselpreise.json' });
+      if (!daten || S.aktiv().id !== profilVorher || !datei) return;
+      dieselADAC = datei.inhalt.monate;
+      try { localStorage.setItem(DIESEL_MERKEN, JSON.stringify(dieselADAC)); } catch (e) { /* egal */ }
+      const neu = Object.keys(daten.pv).filter(k => dieselFehlt(daten.pv[k]) && typeof dieselADAC[k] === 'number').sort();
+      if (!neu.length) return;
+      neu.forEach(k => { daten.pv[k].dieselpreis = dieselADAC[k]; });
+      if (await speichern(`Dieselpreis (ADAC) für ${neu.length === 1 ? monatText(neu[0]) : neu.length + ' Monate'} eingetragen.`) && ['start', 'pv', 'pvdia'].includes(ansicht())) zeigen();
+    } catch (e) { /* offline oder keine Datei */ }
+    finally { dieselLaeuft = false; }
   }
   function senecHinweis() {
     if (!senecOffen || !AU() || !['start', 'pv'].includes(ansicht())) return;
