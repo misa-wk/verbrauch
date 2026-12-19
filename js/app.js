@@ -216,8 +216,8 @@
     inhalt.innerHTML = `
       <section class="karte schmal">
         <h1>Willkommen</h1>
-        <p>Lege einen Datenbestand an, zum Beispiel <b>Unsere Daten</b>. Weitere (etwa <b>Daten Vater</b>) kannst du später in den Einstellungen hinzufügen.</p>
-        <label class="feld">Name<input id="pName" value="Unsere Daten"></label>
+        <p>Lege einen Datenbestand an, zum Beispiel <b>Meine Daten</b>. Weitere (etwa für eine zweite Wohnung oder die Eltern) kannst du später in den Einstellungen hinzufügen.</p>
+        <label class="feld">Name<input id="pName" value="Meine Daten"></label>
         <div class="wahl">
           ${od ? `<label><input type="radio" name="pQuelle" value="onedrive" checked> Im OneDrive speichern (Anmeldung mit dem Microsoft-Konto)</label>` : ''}
           <label><input type="radio" name="pQuelle" value="browser" ${od ? '' : 'checked'}> Nur in diesem Browser (zum Ausprobieren)</label>
@@ -226,7 +226,7 @@
         <button class="knopf haupt" id="pAnlegen">Anlegen</button>
       </section>`;
     $('#pAnlegen').onclick = () => {
-      const name = $('#pName').value.trim() || 'Unsere Daten';
+      const name = $('#pName').value.trim() || 'Meine Daten';
       const q = (document.querySelector('[name=pQuelle]:checked') || {}).value || 'browser';
       S.neuesProfil(name, q);
       laden();
@@ -246,7 +246,7 @@
     if (e.name === 'KeineDatei') {
       inhalt.innerHTML = `<section class="karte schmal"><h1>${esc(p.name)}</h1>
         <p>Für diesen Datenbestand gibt es noch keine Daten${p.quelle === 'onedrive' ? ' im OneDrive' : ''}.</p>
-        <p>Du kannst die aus der Excel-Tabelle übernommene Datei (<code>verbrauch-daten-….json</code>) einlesen oder leer beginnen.</p>
+        <p>Du kannst eine gesicherte Datei (<code>verbrauch-daten-….json</code>) einlesen oder leer beginnen und alle Stände von Hand eintragen.</p>
         <div class="knopfreihe"><button class="knopf haupt" id="imp">Datei einlesen …</button><button class="knopf" id="leer">Leer beginnen</button></div></section>`;
       $('#imp').onclick = () => jsonEinlesen(true);
       $('#leer').onclick = async () => { daten = leererBestand(p.name); if (await speichern('Neuer Datenbestand angelegt.')) laden(); };
@@ -901,7 +901,7 @@
       <div class="tabellenrahmen" id="pvMon"><table class="tabelle pv grp"><thead><tr><th></th>${kopf1}</tr><tr><th>Monat</th>${kopf2}</tr></thead><tbody>${zeilen}</tbody><tfoot>${summe}</tfoot></table></div>
       <h2>Alle Jahre</h2>
       <div class="tabellenrahmen" id="pvJahre"><table class="tabelle pv grp"><thead><tr><th></th>${kopf1}</tr><tr><th>Jahr</th>${kopf2}</tr></thead><tbody>${jahrZeilen}</tbody></table></div>
-      <p class="hinweis">Einsparung wie in der Excel-Tabelle: Haus = (Verbrauch − Auto zu Hause) × Arbeitspreis + Grundpreis − anteilige Netzkosten; Wärmepumpe = alte Heizung × Wirkungsgrad × Preis − anteilige Netzkosten; Auto = gefahrene km × Diesel-l/100 km × Dieselpreis − anteilige Netzkosten − Ladesäule; dazu die Einspeisevergütung.</p>
+      <p class="hinweis">So wird die Einsparung gerechnet: Haus = (Verbrauch − Auto zu Hause) × Arbeitspreis + Grundpreis − anteilige Netzkosten; Wärmepumpe = alte Heizung × Wirkungsgrad × Preis − anteilige Netzkosten; Auto = gefahrene km × Diesel-l/100 km × Dieselpreis − anteilige Netzkosten − Ladesäule; dazu die Einspeisevergütung.</p>
       ${e.wallbox || e.eauto ? wallboxVergleich() : ''}
     </section>`;
     $('#pJahr').onchange = ev => { ui.pvJahr = Number(ev.target.value); ansichtPV(); };
@@ -1003,7 +1003,7 @@
         <div class="knopfreihe"><span class="hinweis" id="rHSumme"></span>${v.altHeizVerbrauch ? '<button class="knopf" id="rHVorjahr">Werte vom Vorjahr übernehmen</button>' : ''}</div>
       </fieldset>` : ''}
       <div class="knopfreihe"><button class="knopf haupt gross" id="rSpeichern">Speichern</button><a class="knopf" href="#pv">Zur Photovoltaik</a></div>
-      ${monateDa ? `<p class="hinweis">Beim Speichern werden die Werte – wie in Excel – in alle ${monateDa} bereits erfassten Monate von ${j} übernommen.</p>` : ''}
+      ${monateDa ? `<p class="hinweis">Beim Speichern werden die Werte in alle ${monateDa} bereits erfassten Monate von ${j} übernommen.</p>` : ''}
     </section>`;
     $('#rJahr').onchange = ev => { location.hash = '#referenz?j=' + ev.target.value; };
     const summe = () => { if (!$('#rHSumme')) return; const s = [...inhalt.querySelectorAll('[data-hm]')].map(i => zahlLesen(i.value)).filter(x => x !== null && !Number.isNaN(x)); $('#rHSumme').textContent = `Summe: ${fmt(R.summe(s))} kWh`; };
@@ -1017,7 +1017,7 @@
     $('#rSpeichern').onclick = async () => {
       const neuR = {}; let ok = true;
       inhalt.querySelectorAll('[data-r]').forEach(i => { const n = zahlLesen(i.value); i.classList.toggle('fehler', n === null || Number.isNaN(n)); if (n === null || Number.isNaN(n)) ok = false; else neuR[i.dataset.r] = n; });
-      if (!ok) return melden('Bitte alle Werte ausfüllen (wie in Excel sind alle Pflicht).', 'fehler');
+      if (!ok) return melden('Bitte alle Werte ausfüllen (alle sind Pflicht).', 'fehler');
       // nicht angezeigte Felder (abgeschaltete Ausstattung) behalten
       Object.keys(r).forEach(f => { if (!(f in neuR) && f !== 'altHeizVerbrauch') neuR[f] = r[f]; });
       if (wp) {
@@ -1122,8 +1122,8 @@
   // 1KOMMA5°: 1KOMMA5_abrufen.ps1). Welcher Anbieter, steht in den Einstellungen (einstellungen.pvAnbieter).
   // Leere Monate werden vorgeschlagen, abweichende Monate zeigt die Tabelle mit alt → neu; übernommen wird nur, was angehakt ist.
   const ANBIETER = {
-    senec: { name: 'SENEC', datei: 'senec-monate.json', ablage: 'senec', abruf: 'am PC im Ordner <b>Verbrauch-App\\werkzeuge</b> auf <b>„SENEC abrufen“</b> doppelklicken' },
-    einskomma5: { name: '1KOMMA5°', datei: '1komma5-monate.json', ablage: 'einskomma5', abruf: 'am PC auf dem Desktop auf <b>„1KOMMA5 abrufen“</b> doppelklicken' }
+    senec: { name: 'SENEC', datei: 'senec-monate.json', ablage: 'senec', abruf: 'am Windows-PC das Abrufprogramm <b>„SENEC abrufen“</b> starten (gehört zur App, wird nicht über das Internet verteilt)' },
+    einskomma5: { name: '1KOMMA5°', datei: '1komma5-monate.json', ablage: 'einskomma5', abruf: 'am Windows-PC das Abrufprogramm <b>„1KOMMA5 abrufen“</b> starten (gehört zur App, wird nicht über das Internet verteilt)' }
   };
   /** gewählter Anbieter (Einstellungen → Ausstattung) oder null */
   const A = () => (daten && E().pv && ANBIETER[E().pvAnbieter]) || null;
@@ -1491,9 +1491,9 @@
         <div id="sicherungsListe" hidden></div>
       </fieldset>
       <fieldset class="gruppe"><legend>Weitere Datenbestände</legend>
-        <p class="hinweis">Zum Beispiel „Daten Vater“: eigener Datenbestand mit eigener Microsoft-Anmeldung. Oben im Kopf lässt sich dann umschalten.</p>
+        <p class="hinweis">Zum Beispiel für eine zweite Wohnung oder die Eltern: eigener Datenbestand mit eigener Microsoft-Anmeldung. Oben im Kopf lässt sich dann umschalten.</p>
         <ul class="liste">${S.profile().map(x => `<li>${esc(x.name)} <small>(${x.quelle === 'onedrive' ? 'OneDrive' : 'Browser'})</small> ${x.id === p.id ? '<b>aktiv</b>' : `<button class="mini" data-wechsel="${x.id}">öffnen</button> <button class="mini weg" data-weg="${x.id}" title="Aus dieser Liste entfernen – die Daten im OneDrive bleiben">✕</button>`}</li>`).join('')}</ul>
-        <div class="zwei"><label class="feld">Neuer Datenbestand<input id="eNeuName" placeholder="z. B. Daten Vater"></label>
+        <div class="zwei"><label class="feld">Neuer Datenbestand<input id="eNeuName" placeholder="z. B. Ferienwohnung"></label>
         <label class="feld">Speicherort<select id="eNeuQuelle">${od ? '<option value="onedrive">OneDrive</option>' : ''}<option value="browser">nur dieser Browser</option></select></label></div>
         <button class="knopf" id="eNeu">Hinzufügen</button>
       </fieldset>
@@ -1506,7 +1506,7 @@
         <label class="feld" id="eAnbieterFeld">Monatswerte der PV-Anlage abrufen von<select id="eAnbieter">
           <option value="">– keinem (alles von Hand eintragen) –</option>
           ${Object.entries(ANBIETER).map(([k, x]) => `<option value="${k}" ${e.pvAnbieter === k ? 'selected' : ''}>${x.name}</option>`).join('')}
-        </select></label>
+        </select><small class="hinweis">SENEC und 1KOMMA5° brauchen ein Abrufprogramm auf einem Windows-PC. Ohne dieses „keinem“ wählen und die Monatswerte von Hand eintragen.</small></label>
         <div id="eAbrufFeld"><label class="haken"><input type="checkbox" id="eAbruf" ${anbieterAufGeraet() ? 'checked' : ''}> Werte vom Anbieter auf diesem Gerät übernehmen</label>
           <p class="hinweis">Gilt nur für dieses Gerät und diesen Datenbestand. Ohne Haken kann man hier die Daten ansehen und von Hand ändern, aber es werden keine Werte vom Anbieter übernommen – z. B. wenn du die Daten eines anderen nur ansehen willst, der selbst abruft.</p></div>
         <label class="feld">Kilometerstand bei Beginn der Aufzeichnung (E-Auto)<input id="eKm" inputmode="decimal" value="${esc(eingabeWert(e.kmStart))}"></label>
